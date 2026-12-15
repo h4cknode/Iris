@@ -17,12 +17,13 @@ import { runtime } from "./cli_runtime.ts";
 import * as admin from "./cli_admin.ts";
 import { login } from "./cli_ask.ts";
 import { history, said } from "./cli_log.ts";
+import { models } from "./cli_models.ts";
 import { remote } from "./cli_remote.ts";
 import { holdRemote } from "../../remote/hold.ts";
 import { down, light, stamp } from "../../keeper.ts";
 import { unwatch, watch, watching } from "../../observer_switch.ts";
 import type { Agent } from "../../../src/runtime/types.ts";
-import { anthropic, macSettings, openIris, plain } from "../../../src/runtime/iris.ts";
+import { macSettings, openIris, plain } from "../../../src/runtime/iris.ts";
 import type { Iris } from "../../../src/runtime/iris.ts";
 
 try {
@@ -52,7 +53,7 @@ async function main(args: string[]): Promise<number> {
   const home = resolve(values.home ?? (process.env.IRIS_HOME || join(homedir(), ".iris")));
   process.env.IRIS_HOME = home;
   const model = process.env.IRIS_MODEL || undefined;
-  const iris = openIris({ home, model: settings => anthropic({ model, ...settings }) });
+  const iris = openIris({ home, fallback: model });
   // A home is given an assistant once. Said then, with how much it may do: the full screen shows
   // it in its list instead.
   const first = iris.firstAgent();
@@ -103,7 +104,7 @@ async function main(args: string[]): Promise<number> {
         return admin.create(iris, name, text, values.workspace, values.profile, values.tools);
       }
       case "runtime":
-        return runtime(iris, values, model);
+        return runtime(iris, values);
       case "status":
         console.log(JSON.stringify({ awake: iris.awake(), resting: iris.resting(), keeper: iris.keeper(), minder: iris.minder() }));
         return 0;
@@ -171,6 +172,8 @@ async function main(args: string[]): Promise<number> {
       }
       case "extensions":
         return admin.extensions(iris, join(home, "extensions"));
+      case "models":
+        return models(iris, join(home, "models"));
       case "unset":
         iris.unsetExtension(name!, text!);
         console.log("Unset " + name + " " + text + ".");

@@ -1,5 +1,11 @@
 /**
- * Claude, through the official Anthropic SDK. One streamed request per call.
+ * Claude with a key of the person's own, as a model for Iris, through the official Anthropic SDK.
+ * Iris asks the program one thing, and it speaks JSON, one object a line:
+ *
+ *   run model   is given a conversation on standard input, and prints the answer as it is written
+ *
+ * Its key reaches it in the environment, from what the person gave it: ANTHROPIC_API_KEY.
+ * ANTHROPIC_BASE_URL names another address that speaks the same API, when there is one.
  *
  * Three things here are easy to get wrong:
  * - a reply is handed back exactly as it came, because the model's reasoning is only valid in the
@@ -11,36 +17,21 @@
  */
 import Anthropic from "@anthropic-ai/sdk";
 import { readFileSync } from "node:fs";
-import type {
-  Model, ModelReply, ModelRequest, ModelStop, Seen, StartupModel, ToolSpec, Turn,
-} from "../types.ts";
+import type { ModelReply, ModelStop, Seen, ToolSpec, Turn } from "../../src/runtime/types.ts";
 
 const PROVIDER = "anthropic";
-const DEFAULT_MODEL = "claude-opus-5-5";
 // Streaming has no request timeout to stay under, so the model gets room to finish.
 const MAX_TOKENS = 64_000;
+const EFFORT = "medium";
+const EFFORTS = ["low", "medium", "high", "xhigh", "max"] as const;
 const FALLBACK_BETA = "server-side-fallback-2026-07-01";
 const INPUT_RETRIES = 2;
-// What a model can read in one request, in tokens: a million for the current ones, less for an
-// older one that is still offered.
-const WINDOW = 1_000_000;
-const SMALLER: Record<string, number> = { "claude-haiku-4-5": 200_000 };
 
-/** How hard the model thinks: more effort costs more tokens and time. */
-export type Effort = NonNullable<StartupModel["effort"]>;
-
-/**
- * `client` is for tests and for callers that already hold one; credentials come from the
- * environment. `window` says how much the model reads at once, for one this file does not know.
- */
-export type AnthropicOptions = StartupModel & { client?: Anthropic };
-
-/** Resolve the startup model options shown by the CLI and sent to the SDK. */
-export function startupDefaults(settings: StartupModel): Required<StartupModel> {
-  const model = settings.model ?? DEFAULT_MODEL;
-  return { model, effort: settings.effort ?? "medium", maxTokens: settings.maxTokens ?? MAX_TOKENS,
-    window: settings.window ?? SMALLER[model] ?? WINDOW };
-}
+/** What `run model` is given. `settings` are the home's own, and each may be missing. */
+type Asked = {
+  model: string; system: string; turns: Turn[]; tools: ToolSpec[];
+  settings?: { effort?: string; maxTokens?: number };
+};
 
 type Message = Anthropic.Beta.BetaMessage;
 type Block = Anthropic.Beta.BetaContentBlock;
@@ -50,48 +41,48 @@ type TextBlockParam = Anthropic.Beta.BetaTextBlockParam;
 type ImageBlockParam = Anthropic.Beta.BetaImageBlockParam;
 type Media = Anthropic.Beta.BetaBase64ImageSource["media_type"];
 
-/** Build the Claude model. Nothing is contacted until the first reply is asked for. */
-export function anthropic(options: AnthropicOptions = {}): Model {
-  const { model, effort, maxTokens, window } = startupDefaults(options);
-  let client = options.client;
-  return {
-    name: `${PROVIDER}/${model}`,
-    sees: true,
-    window,
-    async reply(request: ModelRequest): Promise<ModelReply> {
-      client ??= new Anthropic();
-      for (let attempt = 0; ; attempt++) {
-        const stream = client.beta.messages.stream(
-          {
-            model,
-            max_tokens: maxTokens,
-            betas: [FALLBACK_BETA],
-            // A request the model declines is answered by another model, chosen by the server.
-            fallbacks: "default",
-            output_config: { effort },
-            // The system prompt is cached on its own, and the growing conversation after it.
-            cache_control: { type: "ephemeral" },
-            system: [{ type: "text", text: request.system, cache_control: { type: "ephemeral" } }],
-            tools: request.tools.map(toolOf),
-            messages: messagesOf(request.turns),
-          },
-          { signal: request.signal },
-        );
-        if (request.onText !== undefined) {
-          stream.on("text", request.onText);
-        }
-        try {
-          return replyOf(await stream.finalMessage());
-        } catch (error) {
-          // A tool input that is not JSON at all rejects here. Only that is asked again: an API
-          // error (credentials, rate limit, a stop request) goes to the caller as it is.
-          if (error instanceof Anthropic.APIError || attempt >= INPUT_RETRIES) {
-            throw error;
-          }
-        }
+function say(line: unknown): void {
+  process.stdout.write(`${JSON.stringify(line)}\n`);
+}
+
+async function model(): Promise<void> {
+  const asked = JSON.parse(await Bun.stdin.text()) as Asked;
+  if (!asked.model || typeof asked.system !== "string" || !Array.isArray(asked.turns) ||
+      !Array.isArray(asked.tools)) throw new Error("Invalid model request.");
+  const given = asked.settings?.effort;
+  const effort = EFFORTS.find((each) => each === given) ?? EFFORT;
+  const most = asked.settings?.maxTokens;
+  const client = new Anthropic();
+  for (let attempt = 0; ; attempt++) {
+    const stream = client.beta.messages.stream({
+      model: asked.model,
+      max_tokens: typeof most === "number" && most > 0 ? most : MAX_TOKENS,
+      betas: [FALLBACK_BETA],
+      // A request the model declines is answered by another model, chosen by the server.
+      fallbacks: "default",
+      output_config: { effort },
+      // The system prompt is cached on its own, and the growing conversation after it.
+      cache_control: { type: "ephemeral" },
+      system: [{ type: "text", text: asked.system, cache_control: { type: "ephemeral" } }],
+      tools: asked.tools.map(toolOf),
+      messages: messagesOf(asked.turns),
+    });
+    let written = false;
+    stream.on("text", (text) => {
+      written = true;
+      say({ text });
+    });
+    try {
+      say({ reply: replyOf(await stream.finalMessage()) });
+      return;
+    } catch (error) {
+      // A tool input that is not JSON at all rejects here. Only that is asked again, and only
+      // while nothing was shown: an API error (the key, a limit) goes to the person as it is.
+      if (error instanceof Anthropic.APIError || attempt >= INPUT_RETRIES || written) {
+        throw error;
       }
-    },
-  };
+    }
+  }
 }
 
 function toolOf(spec: ToolSpec): Anthropic.Beta.BetaTool {
@@ -198,4 +189,17 @@ function stopOf(reason: Message["stop_reason"], calls: number): ModelStop {
     return "cut";
   }
   return reason === "tool_use" && calls > 0 ? "tools" : "done";
+}
+
+try {
+  const asked = process.argv[2];
+  if (asked !== "model") throw new Error(`Iris asked for "${asked}", which is not known here.`);
+  await model();
+  // Flushed before leaving: a reply is one long line, and Iris reads it whole.
+  process.stdout.write("", () => process.exit(0));
+} catch (error) {
+  const said = error instanceof Error ? error.message : String(error);
+  const key = "Give it your key first: iris set anthropic ANTHROPIC_API_KEY";
+  console.error(/api[_ -]?key|authToken|authentication/i.test(said) ? `${said} ${key}` : said);
+  process.exit(1);
 }

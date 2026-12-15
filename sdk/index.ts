@@ -5,14 +5,14 @@ import { join, resolve } from "node:path";
 import { agentSettings, checkSession, modelCatalog, sessionIds, validateStartup } from "../apps/configuration.ts";
 import type { AgentSettings, ModelFilter } from "../apps/configuration.ts";
 import { down, light } from "../apps/keeper.ts";
-import { anthropic, macSettings, openIris, startupDefaults } from "../src/runtime/iris.ts";
+import { macSettings, openIris } from "../src/runtime/iris.ts";
 import type { Iris } from "../src/runtime/iris.ts";
 import type { Agent, AgentDraft, Offered, StartupModel } from "../src/runtime/types.ts";
 import { clientLifetime } from "./lifetime.ts";
 import { IrisSession } from "./session.ts";
 import type { SessionOptions } from "./session.ts";
 
-export { DEFAULT_TOOL_ASSIGNMENTS, againWords, anthropic, plain, timerLine } from "../src/runtime/iris.ts";
+export { DEFAULT_TOOL_ASSIGNMENTS, againWords, plain, timerLine } from "../src/runtime/iris.ts";
 export type { Iris, Kept, Shown, Terminal, Thread } from "../src/runtime/iris.ts";
 export type { AgentSettings, ModelFilter } from "../apps/configuration.ts";
 export type { IrisSession, SessionOptions, Turn } from "./session.ts";
@@ -40,14 +40,15 @@ export type IrisClient = Omit<Iris, "createAgent"> & {
   startBackground(): Promise<boolean>;
   stopBackground(): Promise<boolean>;
   status(): { awake: boolean; resting: boolean; keeper: ReturnType<Iris["keeper"]>; minder: ReturnType<Iris["minder"]> };
-  nativeDefaults(): Required<StartupModel>;
+  /** What this home asks of its models, with the whole name of the one an agent with none works with. */
+  nativeDefaults(): StartupModel;
 };
 
 /** Open or initialize a local Iris home. Network calls begin only when requested. */
 export function createIris(options: IrisOptions = {}): IrisClient {
   const home = resolve(options.home ?? (process.env.IRIS_HOME || join(homedir(), ".iris")));
   const fallback = process.env.IRIS_MODEL || undefined;
-  const iris = openIris({ ...options, home, model: options.model ?? (saved => anthropic({ model: fallback, ...saved })) });
+  const iris = openIris({ ...options, home, fallback });
   try {
     iris.firstAgent();
   } catch (error) {
@@ -99,7 +100,7 @@ export function createIris(options: IrisOptions = {}): IrisClient {
       validateStartup(changes);
       return iris.configureStartup(changes, reset);
     },
-    nativeDefaults: () => startupDefaults({ model: fallback, ...iris.startup() }),
+    nativeDefaults: () => iris.defaults(),
     setExtension(name, key, value) {
       const setting = iris.extensions().find(e => e.name === name)?.settings.find(s => s.name === key);
       const trimmed = value.trim();

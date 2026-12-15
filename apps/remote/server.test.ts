@@ -2,12 +2,12 @@ import { afterAll, expect, test } from "bun:test";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { anthropic, openIris } from "../../src/runtime/iris.ts";
+import { openIris } from "../../src/runtime/iris.ts";
 import { remotePlace } from "./place.ts";
 import { openDoor } from "./server.ts";
 
 const home = mkdtempSync(join(tmpdir(), "iris-door-"));
-const iris = openIris({ home, model: (settings) => anthropic(settings) });
+const iris = openIris({ home });
 const door = openDoor({ iris, place: remotePlace(home), say: () => {} });
 const at = `http://127.0.0.1:${door.port}`;
 afterAll(() => door.close());

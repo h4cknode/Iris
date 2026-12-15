@@ -236,10 +236,25 @@ whatever a program does. Twenty-six tools read what a day of work needs.
 
 ## Model Providers
 
-`extensions/` · `iris.ts`
+`models/` · `src/runtime/extensions/` · `iris.ts`
 
-Iris starts with a model, Claude with his key. Each other model comes from outside: a
-provider is an extension that describes its models and implements the commands it needs.
+No model is in Iris's code. The core holds the contract, `Model` in `types.ts`: a request in, a reply
+out. Each source of models is a folder in `models/`, beside the code, in the shape of an extension:
+it describes its models and implements the commands it needs. A person's own go in
+`$IRIS_HOME/models/`. `iris models` lists them, with what each still needs.
+
+| Source | What it is | What it needs |
+|---|---|---|
+| `anthropic` | Claude with a key of your own | `iris set anthropic ANTHROPIC_API_KEY` |
+| `claude-code` | Claude with your Claude plan | `iris login claude-code` |
+| `chatgpt` | OpenAI's models with your ChatGPT plan | `iris login chatgpt` |
+| `openrouter` | OpenRouter's catalog | `iris set openrouter OPENROUTER_API_KEY` |
+| `local` | A model on your computer or network | its address, name and size |
+
+An agent works with the model its person gave it (`iris model`). One that was given none works with
+the one the home names (`iris runtime --startup-model`), or else the one `models/default.json` names.
+What the home asks of every model, how hard it thinks and how long it may answer, is handed to its
+program with each request (`settings`), and a program keeps to what its service has.
 
 | Command | What do you do? |
 |---|---|
@@ -260,6 +275,40 @@ provider is an extension that describes its models and implements the commands i
   agent's profile and returns the result.
 - **A missing provider does not stop the agent in silence.** The run fails by saying
   what is missing and what to do: access again, or give the agent another model.
+
+### Anthropic
+
+Claude through the Anthropic API, with a key of your own: you pay for what an agent reads and writes.
+Give the key with `iris set anthropic ANTHROPIC_API_KEY`. A request the model declines is answered by
+another, chosen by the service, and what the declined one had begun is not sent back. The models it
+offers are listed in its `extension.json`.
+
+### ChatGPT
+
+An agent works with OpenAI's models through your ChatGPT plan, Plus or Pro, with no API key.
+
+- **You sign in in your browser**, on OpenAI's page (`iris login chatgpt`). When it is done the browser
+  comes back to your computer by itself; if it cannot, paste the address it stopped at.
+- **The credentials stay its own**, in one file in its folder. It renews them before they expire, and
+  says so when OpenAI refuses and you have to sign in again.
+- **It says it is Iris**: it does not pass for another program.
+- **Every hitch is a line that says what to do**: the plan's limit with the time it comes back, a
+  service that does not answer, a request that was refused.
+- **It brings a tool, `chatgpt_usage`**, that only looks: how much of each limit of the plan is used
+  and when it resets. It reads where OpenAI's own program reads it, with the same credentials.
+
+### Claude Code
+
+An agent works with Claude through your Claude plan. Sign in with `iris login claude-code`, in the
+browser, or paste the address it comes back to; then choose the model with `iris model` or `/model`.
+
+- **It reaches the service the way Anthropic's own command-line program does**, with that program's
+  sign-in. Anthropic decides whether a plan may be used this way and can stop it: read the terms of
+  your plan before you rely on it.
+- **The tools are run by Iris**, within the agent's profile. The source keeps the signed blocks of a
+  reply, so that a turn with tools can go on.
+- **It brings a tool, `claude_usage`**, that only looks: how much of each limit of the plan is used (the
+  five-hour session, the week, a model's own week) and when it resets. It does not call the model.
 
 ### OpenRouter
 

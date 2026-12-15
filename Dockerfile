@@ -11,6 +11,7 @@ COPY src/ /opt/iris/src/
 COPY apps/ /opt/iris/apps/
 COPY sdk/ /opt/iris/sdk/
 COPY extensions/ /opt/iris/extensions/
+COPY models/ /opt/iris/models/
 COPY docker/browseros/ /opt/iris/extensions/browseros/
 COPY docs/cli.md /opt/iris/docs/cli.md
 COPY docker/first_start.ts /opt/iris/docker/first_start.ts

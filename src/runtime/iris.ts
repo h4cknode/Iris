@@ -12,7 +12,7 @@ import type { Shown, Terminal } from "./channels/index.ts";
 import { createContext, SYSTEM_TEXT } from "./context/index.ts";
 import { sampleQuota } from "./codex-monitor.ts";
 import { drain } from "./cycle.ts";
-import { createExtensions } from "./extensions/index.ts";
+import { createExtensions, namedIn, shippedDefault } from "./extensions/index.ts";
 import { keep } from "./hearth.ts";
 import { host } from "./host.ts";
 import { agentTools, agreed, assigned, createInbox, mailSpecs } from "./inbox/index.ts";
@@ -34,7 +34,6 @@ import type { Loop, Outbox, Profile, RunInput, Timers, Tool, ToolAccess, ToolSpe
 
 // What an interface needs of the terminal channel, so that it never has to import a block.
 export { macSettings } from "./host.ts";
-export { anthropic, startupDefaults } from "./models/index.ts";
 export { plain } from "./channels/index.ts";
 export type { Shown, Terminal } from "./channels/index.ts";
 export { againWords, timerLine, titleOf } from "./timers/index.ts";
@@ -112,6 +111,8 @@ export type Iris = Pick<Log, Asked> & {
   setExtension: Extensions["set"];
   unsetExtension: Extensions["unset"];
   logout: Extensions["logout"];
+  /** What this home asks of its models, with the whole name of the one an agent with none works with. */
+  defaults(): StartupModel;
   /** The tools an agent made for itself, as a person reads them: what each does, and its folder. */
   made: Extensions["made"];
   personal: Extensions["personal"];
@@ -174,10 +175,16 @@ export type Iris = Pick<Log, Asked> & {
 
 /**
  * Assemble Iris over the data kept in `home`, which is created when it is missing. `shipped` is
- * the folder of the extensions Iris comes with: the one beside its code, when left out. `host` is
- * the machine programs are started on: this one, when left out.
+ * the folder of the extensions Iris comes with, and `models` the one of its models: the ones beside
+ * its code, when left out. `host` is the machine programs are started on: this one, when left out.
+ * `model` is for whoever holds a model of their own in code, an example or an app: left out, an
+ * agent with no model of its own works with the one the home names (`startup`), then the one
+ * `fallback` names, then the one the models' folder calls its default.
  */
-export function openIris(options: { home: string; model: Model | ((settings: StartupModel) => Model); shipped?: string; host?: Host }): Iris {
+export function openIris(options: {
+  home: string; model?: Model | ((settings: StartupModel) => Model); fallback?: string;
+  shipped?: string; models?: string; host?: Host;
+}): Iris {
   const machine = options.host ?? host;
   // Conversations are private: the folder is the owner's alone.
   mkdirSync(options.home, { recursive: true, mode: 0o700 });
@@ -188,7 +195,12 @@ export function openIris(options: { home: string; model: Model | ((settings: Sta
   const memory = createMemory({ home: options.home, log, system: SYSTEM_TEXT });
   const timers = createTimers(log, inbox);
   const shipped = options.shipped ?? join(import.meta.dir, "..", "..", "extensions");
-  const extensions = createExtensions({ home: options.home, shipped, host: machine });
+  const sources = options.models ?? join(import.meta.dir, "..", "..", "models");
+  const asked = (): { effort?: string; maxTokens?: number } => {
+    const { effort, maxTokens } = log.startup();
+    return { ...(effort && { effort }), ...(maxTokens && { maxTokens }) };
+  };
+  const extensions = createExtensions({ home: options.home, shipped, models: sources, asked, host: machine });
 
   // Whoever keeps the agents awake holds this place, so that others can tell.
   const place = placeAt(join(options.home, "up.pid"));
@@ -196,11 +208,36 @@ export function openIris(options: { home: string; model: Model | ((settings: Sta
   // Reuse the provider client until a CLI process changes its stored options.
   let previous: { key: string; model: Model } | undefined;
   function startupModel(): Model {
+    if (options.model === undefined) return defaultModel();
     if (typeof options.model !== "function") return options.model;
     const settings = log.startup();
     const key = JSON.stringify(settings);
     if (previous?.key !== key) previous = { key, model: options.model(settings) };
     return previous.model;
+  }
+
+  // The model of an agent that was given none: the one this home names, or the one the models'
+  // folder calls its default. A name with no source before it is of the default's own source.
+  function defaultName(): string | null {
+    const shipped = shippedDefault(sources);
+    return namedIn(log.startup().model ?? options.fallback ?? shipped, shipped);
+  }
+  function defaultModel(): Model {
+    const name = defaultName();
+    const none = "No model is set for this home. See which there are with: iris models";
+    if (name === null) return { name: "none", reply: () => Promise.reject(new Error(none)) };
+    const found = extensions.models().find((model) => model.name === name);
+    const window = log.startup().window;
+    if (found !== undefined) return window === undefined ? found : { ...found, window };
+    return { name, reply: () => Promise.reject(new Error(missing(name, "This home"))) };
+  }
+  // Why a model that was named is not there, and what to do about it.
+  function missing(name: string, who: string): string {
+    const from = extensions.installed().find((each) => name.startsWith(`${each.name}/`));
+    const lacks = from?.problem ?? "it brings no such model now";
+    const why = from === undefined ? "nothing here brings it" : lacks;
+    const how = "Put that right (iris models), or choose another.";
+    return `${who} works with ${name}, which is not there: ${why}. ${how}`;
   }
 
   // The model an agent works with: its own, when a person gave it one, or the one Iris was
@@ -212,14 +249,7 @@ export function openIris(options: { home: string; model: Model | ((settings: Sta
     if (name === null || name === startup.name) {
       return startup;
     }
-    const gone = (): Promise<never> => {
-      const from = extensions.installed().find((each) => name.startsWith(`${each.name}/`));
-      const missing = from?.problem ?? "it brings no such model now";
-      const why = from === undefined ? "no extension brings it" : missing;
-      const how = "Put that right in the extensions, or give the agent another model.";
-      const said = `${agent.name} works with ${name}, which is not there: ${why}. ${how}`;
-      return Promise.reject(new Error(said));
-    };
+    const gone = (): Promise<never> => Promise.reject(new Error(missing(name, agent.name)));
     return extensions.models().find((model) => model.name === name) ?? { name, reply: gone };
   };
 
@@ -363,6 +393,10 @@ export function openIris(options: { home: string; model: Model | ((settings: Sta
     setModel: log.setModel,
     startup: log.startup,
     configureStartup: log.configureStartup,
+    defaults: () => {
+      const model = defaultName();
+      return { ...log.startup(), ...(model !== null && { model }) };
+    },
     profiles: PROFILES,
     contextOf: (agent) => contextFor(modelOf(agent)),
     models: () => {

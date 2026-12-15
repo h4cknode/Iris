@@ -1,7 +1,7 @@
-import { anthropic, openIris } from "../src/runtime/iris.ts";
+import { openIris } from "../src/runtime/iris.ts";
 
 // Configure just the assistant created on this launch. Later tool edits belong to its user.
-const iris = openIris({ home: process.env.IRIS_HOME!, model: anthropic() });
+const iris = openIris({ home: process.env.IRIS_HOME! });
 const first = iris.firstAgent();
 if (first) {
   const names = ["browser_tabs", "browser_open", "browser_read", "browser_act"];

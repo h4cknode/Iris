@@ -1,11 +1,9 @@
 /**
- * The models: the providers the loop can ask. Each one turns a request into a reply and knows
- * nothing about agents, runs or the log.
+ * What a model is to Iris is a contract, `Model` in `types.ts`: a request in, a reply out, and
+ * nothing known of agents, runs or the log. No model of a service is here: each is a program in
+ * `models/`, beside the code. This file holds the one model that is no service, for the checks.
  */
 import type { Model, ModelReply, ModelRequest, ModelStop, ToolCall } from "../types.ts";
-
-export { anthropic, startupDefaults } from "./anthropic.ts";
-export type { AnthropicOptions, Effort } from "./anthropic.ts";
 
 /**
  * One scripted reply. What is left out is filled in: no text, no calls, a stop that fits. `read`

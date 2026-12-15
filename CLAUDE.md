@@ -258,8 +258,12 @@ for laying out diagrams in terminal cells.
   never names it. That it was made is kept in the log (`once`), not worked out
   from what the home holds: a deleted assistant must not come back, and a home
   with agents of its own is still owed one.
-- A model provider is an extension, never code in `src/`: the one model Iris
-  starts with is the only one in `src/models/`. A provider's program keeps its
+- No model is in `src/`: the core holds the contract (`Model` in `types.ts`) and, for the checks, a model
+  that answers from a script (`src/runtime/models/`). Every model of a service is a folder in `models/` at the
+  root, in the shape of an extension and run by `src/runtime/extensions/`; a person's own are in
+  `$IRIS_HOME/models/`. No interface and no block names one: the model an agent with none works with is
+  named by the home, or by `models/default.json`. What the home asks of every model (`effort`, `maxTokens`)
+  goes to its program with the request. A provider's program keeps its
   own credentials in its folder; nothing of them passes through the core. An
   agent works with the model its person gave it, and a model that is not there
   fails the run with what to do, instead of the agent not waking. A provider declaring
@@ -328,6 +332,8 @@ for laying out diagrams in terminal cells.
   the program, the core gives the rhythm and the road for the news. The rest
   after it spoke and the stop after it failed are bounds on cost, coded
   because a program that wakes a model in a loop spends real money.
+- `models/claude-code/` signs in with the person's Claude plan. Keep tokens in its folder of the home,
+  serialize refresh, and return tool calls through Iris's normal permission guard.
 - The Git and Azure DevOps extensions say their tools only look, so they run
   with nobody's yes. Each keeps that true in one file, and a new tool goes
   through it, never around. `extensions/git/repository.ts` starts Git with

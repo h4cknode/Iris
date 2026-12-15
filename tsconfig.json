@@ -16,5 +16,5 @@
     "noImplicitOverride": true,
     "types": ["bun"]
   },
-  "include": ["sdk", "src/runtime", "apps/terminal", "apps/observer", "apps/remote", "extensions", "docker", "tests"]
+  "include": ["sdk", "src/runtime", "apps/terminal", "apps/observer", "apps/remote", "extensions", "models", "docker", "tests"]
 }

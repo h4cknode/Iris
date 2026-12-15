@@ -1,0 +1,22 @@
+{
+  "script": "claude-code.ts",
+  "about": "Claude Code subscription provider, and how much of the plan is used.",
+  "logout": true,
+  "login": "your Claude account in the browser",
+  "sees": true,
+  "models": [
+    { "name": "claude-fable-5-2", "about": "Claude Fable", "window": 1000000 },
+    { "name": "claude-opus-5-5", "about": "Claude Opus", "window": 1000000 },
+    { "name": "claude-sonnet-5", "about": "Claude Sonnet", "window": 1000000 },
+    { "name": "claude-haiku-4-5", "about": "Claude Haiku", "window": 200000 }
+  ],
+  "tools": [
+    {
+      "name": "claude_usage",
+      "about": "How much of the person's Claude plan is used: each limit (the 5-hour session, the week, a model's own week) with the time it resets, and whether extra usage pays past them. A model whose limit is used up is refused until then. Changes nothing.",
+      "input": {},
+      "needs": "read",
+      "looks": true
+    }
+  ]
+}

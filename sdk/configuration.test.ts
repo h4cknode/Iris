@@ -51,7 +51,7 @@ test("manage agents, assignments, personal tools, configuration and scoped docum
   iris.dropPersonal(agent, iris.personal(agent)[0]!);
   expect(existsSync(dir)).toBe(false);
   iris.configureStartup({ model: "fixture", maxTokens: 1024, window: 50000, effort: "low" });
-  expect(iris.nativeDefaults()).toMatchObject({ model: "fixture", maxTokens: 1024, effort: "low" });
+  expect(iris.nativeDefaults()).toMatchObject({ model: "anthropic/fixture", maxTokens: 1024, effort: "low" });
   expect(() => iris.configureStartup({ model: "other", window: 0 })).toThrow();
   expect(iris.startup().model).toBe("fixture");
   iris.configureStartup({}, true);

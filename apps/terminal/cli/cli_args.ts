@@ -35,7 +35,7 @@ export const commands: Readonly<Record<string, Command>> = {
   instruct: { min: 2, max: 2 }, identity: { min: 1, max: 1, flags: ["file"] },
   rules: { min: 1, max: 1, flags: ["file"] }, system: { min: 1, max: 1, flags: ["file"] }, workspace: { min: 1, max: 1, flags: ["file"] },
   tools: { min: 1, max: 3, flags: ["tools"] }, delete: { min: 1, max: 1, flags: ["yes"] },
-  extensions: { min: 0, max: 0 }, set: { min: 2, max: 3 }, unset: { min: 2, max: 2 },
+  extensions: { min: 0, max: 0 }, models: { min: 0, max: 0 }, set: { min: 2, max: 3 }, unset: { min: 2, max: 2 },
   login: { min: 1, max: 1 }, logout: { min: 1, max: 1 },
   settings: { min: 1, max: 1 }, runtime: { min: 0, max: 0, flags: ["startup-model", "effort", "max-tokens", "window", "reset"] },
   macos: { min: 1, max: 2 }, help: { min: 0, max: 1 },

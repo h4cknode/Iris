@@ -118,8 +118,11 @@ A module is called a block in the code. Here is how the blocks fit together:
 | `apps/remote/` | Server on the local network for an app on another device, started by the keeper when the person turns it on | Implemented; tried on macOS |
 | `apps/macos/` | Mac menu bar app: keeps the hearth running so its macOS permissions apply to Iris | Implemented; manually tested |
 | `extensions/telegram/` | Bundled Telegram channel, outside `src/` | Implemented; tested with a real bot |
-| `extensions/openrouter/` | OpenRouter chat models, a searchable live catalog and a free-price filter | Implemented |
-| `extensions/local/` | Bundled support for a model on your computer or network, outside `src/` | Implemented; tested with a mock server |
+| `models/anthropic/` | Claude with a key of the person's own, through the Anthropic API | Implemented; checked against a stand-in service |
+| `models/claude-code/` | Claude with the person's Claude plan, and how much of the plan is used | Implemented; in use with a real account |
+| `models/chatgpt/` | OpenAI's models with the person's ChatGPT plan, and how much of the plan is used | Implemented; in use with a real account |
+| `models/openrouter/` | OpenRouter chat models, a searchable live catalog and a free-price filter | Implemented |
+| `models/local/` | Bundled support for a model on your computer or network, outside `src/` | Implemented; tested with a mock server |
 | `extensions/git/` | Bundled Git tools that only look: the state, history and differences of a repository in the workspace | Implemented; checked on repositories made for it |
 | `extensions/azure-devops/` | Bundled Azure DevOps tools that only look: code, pull requests, work items and pipelines | Checked against a stand-in service, not a real organization |
 
@@ -253,7 +256,8 @@ result, and then so as long as it is finished.
 - A line that arrives while the agent works does not fit in half: the agent hears it
   after the answer that was in progress.
 - Iris's credentials are not passed to the controls.
-- The model is Claude: `claude-opus-5-5`, or the one named in `IRIS_MODEL`.
+- The model is the agent's own, or the home's default: the one `iris runtime` or `IRIS_MODEL` names, or else
+  the one `models/default.json` does. No model is in the core: see [extensions.md](extensions.md#model-providers).
 
 ### Compaction
 

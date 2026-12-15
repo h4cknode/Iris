@@ -172,10 +172,12 @@ function lineOf(line: string): Heard | null {
 export function start(extension: Extension, command: string, cwd: string) {
   mkdirSync(extension.dir, { recursive: true, mode: 0o700 });
   const given = { ...secretsOf(extension.dir), EXTENSION_DIR: extension.dir };
-  const env: NodeJS.ProcessEnv = { ...process.env, ...given };
+  const env: NodeJS.ProcessEnv = { ...process.env };
   for (const name of WITHHELD) {
     delete env[name];
   }
+  // What the person gave this extension is its own, a key under one of those names included.
+  Object.assign(env, given);
   const [program = "", ...args] = extension.argv;
   return spawn(program, [...args, command], { cwd, env, ...extension.host.apart, stdio: "pipe" });
 }

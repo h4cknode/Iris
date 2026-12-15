@@ -121,9 +121,11 @@ test("documents round trip verbatim, including empty files, with independent sco
 
 test("extension settings, validation and local OAuth sign-out", async () => {
   await call(["set", "local", "LOCAL_KEY"], "dummy-key");
-  const extensions = await call(["extensions"]);
-  expect(extensions).not.toContain("dummy-key");
-  expect(extensions).toContain("LOCAL_KEY  set");
+  // A source of models is listed with the models, and never among the extensions.
+  const sources = await call(["models"]);
+  expect(sources).not.toContain("dummy-key");
+  expect(sources).toContain("LOCAL_KEY  set");
+  expect(await call(["extensions"])).not.toContain("LOCAL_KEY");
   const agent = JSON.parse(await call(["settings", "iris"]));
   await call(["set", "telegram", "TELEGRAM_AGENT", agent.id]);
   expect(await call(["extensions"])).toContain("TELEGRAM_AGENT  iris");
@@ -132,9 +134,9 @@ test("extension settings, validation and local OAuth sign-out", async () => {
   expect(await call(["extensions"])).toContain("TELEGRAM_SUGGESTIONS  on");
   await call(["set", "openrouter", "OPENROUTER_API_KEY"], "fixture");
   await call(["unset", "openrouter", "OPENROUTER_API_KEY"]);
-  expect(await call(["extensions"])).toContain("OPENROUTER_API_KEY  not set");
-  // A provider with a sign-in of its own, as a person adds one: Iris comes with none.
-  const dir = join(home, "extensions", "signed");
+  expect(await call(["models"])).toContain("OPENROUTER_API_KEY  not set");
+  // A source of models of the person's own, with a sign-in: it goes in the home's `models`.
+  const dir = join(home, "models", "signed");
   mkdirSync(dir, { recursive: true });
   writeFileSync(join(dir, "extension.json"), JSON.stringify({ script: "run.ts", login: "Test", logout: true }));
   writeFileSync(join(dir, "run.ts"), [
@@ -191,6 +193,8 @@ test("keeper reads persisted model settings; sessions and monitor edits retain t
   try {
     await call(["new", "scout", "Test"]);
     expect(JSON.parse(await call(["status"])).awake).toBe(false);
+    // The model is a program of `models/`, and is given its key as a person gives it.
+    await call(["set", "anthropic", "ANTHROPIC_API_KEY"], "fixture-key");
     expect(await call(["send", "scout", "First test"])).toContain("Local reply");
     const [id] = JSON.parse(await call(["sessions", "scout"])) as string[];
     if (!id) throw new Error("Missing session");
@@ -205,9 +209,9 @@ test("keeper reads persisted model settings; sessions and monitor edits retain t
     expect(await call(["chat", "scout", "--session", id], "Second test\n")).toContain("Local reply");
     expect(await call(["log", "scout", "--session", id, "--since", "2h"])).toContain("Second test");
     expect(await call(["notify", "scout", "Test notice", "--from", "fixture"])).toContain("scout was told");
-    await call(["runtime", "--startup-model", "test-native", "--window", "100000", "--effort", "high", "--max-tokens", "4096"]);
+    await call(["runtime", "--startup-model", "claude-haiku-4-5", "--window", "100000", "--effort", "high", "--max-tokens", "4096"]);
     await call(["send", "scout", "Observe example until its deadline", "--session", id]);
-    expect(received.at(-1)).toMatchObject({ model: "test-native", max_tokens: 4096, output_config: { effort: "high" } });
+    expect(received.at(-1)).toMatchObject({ model: "claude-haiku-4-5", max_tokens: 4096, output_config: { effort: "high" } });
     expect(JSON.parse(await call(["settings", "scout"])).effectiveContextLimit).toBe(80000);
     const rows = (await call(["log", "scout", "--session", id, "--ids"])).trim().split("\n").map(line => JSON.parse(line));
     const person = rows.findLast(e => e.kind === "in" && e.type === "message");

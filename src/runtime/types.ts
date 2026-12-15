@@ -267,7 +267,11 @@ export type WakeResult =
 
 // ── Block: log ──────────────────────────────────────────────────────────────
 
-/** Home-wide overrides for the native Anthropic provider. */
+/**
+ * What a home asks of its models. `model` names the one an agent with none of its own works with, and
+ * `window` how much that one reads. `effort` and `maxTokens` are handed to every model's program, which
+ * keeps to them where its service has such a thing.
+ */
 export type StartupModel = {
   model?: string; effort?: "low" | "medium" | "high" | "xhigh" | "max"; maxTokens?: number; window?: number;
 };
@@ -1134,6 +1138,8 @@ export type Installed = {
   news: boolean;
   /** The models it brings, each named `<extension>/<model>`. */
   models: Offered[];
+  /** True when it is kept among the models (`models/`), not among the extensions. */
+  source: boolean;
   /** True when the extension can refresh its catalog on demand. */
   catalog?: boolean;
   /** What signing in to it is, in a few words, when it asks for that. Null when it does not. */

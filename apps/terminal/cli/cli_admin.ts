@@ -226,7 +226,8 @@ export function timers(iris: Iris, agent: Agent, cancel?: string, status?: strin
 
 /** The extensions: what each brings, what it was given and still needs, and what it has to say. */
 export function extensions(iris: Iris, folder: string): number {
-  const all = iris.extensions();
+  // The sources of models have a list of their own: iris models.
+  const all = iris.extensions().filter((each) => !each.source);
   const agents = iris.agents().map((agent) => agent.name);
   for (const each of all) {
     const brings = [each.channel ? "a channel" : "", ...each.tools.map((tool) => `the tool ${tool}`), modelSummary(each)];

@@ -1,6 +1,5 @@
 /** Persist startup defaults for all Iris clients using this home, including its keeper. */
 import type { Iris } from "../../../src/runtime/iris.ts";
-import { startupDefaults } from "../../../src/runtime/iris.ts";
 import type { StartupModel } from "../../../src/runtime/types.ts";
 import type { Flags } from "./cli_args.ts";
 
@@ -12,7 +11,7 @@ function positive(name: string, value: string, minimum: number): number {
   return n;
 }
 
-export function runtime(iris: Iris, flags: Flags, fallback?: string): number {
+export function runtime(iris: Iris, flags: Flags): number {
   const changes: StartupModel = {};
   if (flags["startup-model"]) changes.model = flags["startup-model"].trim();
   if (flags.effort) {
@@ -25,6 +24,6 @@ export function runtime(iris: Iris, flags: Flags, fallback?: string): number {
   if (flags["max-tokens"]) changes.maxTokens = positive("max-tokens", flags["max-tokens"], 1);
   if (flags.window) changes.window = positive("window", flags.window, 2);
   const stored = flags.reset || Object.keys(changes).length ? iris.configureStartup(changes, flags.reset) : iris.startup();
-  console.log(JSON.stringify({ stored, effective: startupDefaults({ model: fallback, ...stored }) }, null, 2));
+  console.log(JSON.stringify({ stored, effective: iris.defaults() }, null, 2));
   return 0;
 }

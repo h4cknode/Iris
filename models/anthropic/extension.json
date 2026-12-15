@@ -1,0 +1,38 @@
+{
+  "script": "anthropic.ts",
+  "about": "Claude with a key of your own, from the Anthropic API: you pay for what an agent reads and writes.",
+  "sees": true,
+  "models": [
+    {
+      "name": "claude-opus-5-5",
+      "about": "Claude Opus",
+      "window": 1000000
+    },
+    {
+      "name": "claude-fable-5-2",
+      "about": "Claude Fable",
+      "window": 1000000
+    },
+    {
+      "name": "claude-sonnet-5-5",
+      "about": "Claude Sonnet",
+      "window": 1000000
+    },
+    {
+      "name": "claude-haiku-5-5",
+      "about": "Claude Haiku",
+      "window": 1000000
+    },
+    {
+      "name": "claude-haiku-4-5",
+      "about": "Claude Haiku 4.5",
+      "window": 200000
+    }
+  ],
+  "settings": {
+    "ANTHROPIC_API_KEY": {
+      "kind": "secret",
+      "about": "your key for the Anthropic API"
+    }
+  }
+}

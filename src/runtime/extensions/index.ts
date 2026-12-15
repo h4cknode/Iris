@@ -28,7 +28,9 @@ import { watch } from "./checks.ts";
 import { dropPersonal, personalTools, madeShown, ownTools } from "./own.ts";
 import { messageOf, pause } from "./polling.ts";
 import { listenTo, run, toolOf } from "./program.ts";
+export { namedIn, shippedDefault } from "./default.ts";
 import { answer, signIn } from "./service.ts";
+import type { Asked } from "./service.ts";
 
 // How long a delivery may take.
 const DELIVER_SECONDS = 30;
@@ -46,6 +48,10 @@ export type ExtensionsOptions = {
   home: string;
   /** The folder of the extensions Iris comes with, when it comes with any. */
   shipped?: string;
+  /** The folder of the models Iris comes with. A person's own are in the home's folder `models`. */
+  models?: string;
+  /** What the home asks of every model now: handed to its program with each request. */
+  asked?: () => Asked;
   /** The machine their programs are started on. */
   host: Machine;
   lookEveryMs?: number;
@@ -58,7 +64,14 @@ export type ExtensionsOptions = {
 export function createExtensions(options: ExtensionsOptions): Extensions {
   const { lookEveryMs = LOOK_EVERY_MS, restartAfterMs = RESTART_AFTER_MS } = options;
   // Read again at every use: what the person changes while Iris is up is there at the next look.
-  const all = (): Extension[] => found(join(options.home, "extensions"), options.host, options.shipped);
+  // A model is an extension kept in a folder of its own kind: the same description, the same program.
+  const sources = (): Extension[] => found(join(options.home, "models"), options.host, options.models);
+  const all = (): Extension[] => {
+    const plain = found(join(options.home, "extensions"), options.host, options.shipped);
+    // A name is one thing: an extension that took it first keeps it.
+    return [...plain, ...sources().filter((source) => !plain.some((each) => each.name === source.name))];
+  };
+  const isSource = (extension: Extension): boolean => sources().some((each) => each.dir === extension.dir);
   const usable = (): Extension[] => all().filter((extension) => extension.problem === null);
   const channels = (): Extension[] => usable().filter((extension) => extension.manifest?.channel === true);
   // The ones whose program is kept listening: a channel, and one that only brings news.
@@ -76,6 +89,7 @@ export function createExtensions(options: ExtensionsOptions): Extensions {
         channel: extension.manifest?.channel === true,
         news: extension.manifest?.news === true,
         catalog: extension.manifest?.catalog,
+        source: isSource(extension),
         models: modelsOf(extension).map((entry) => ({
           ...entry,
           name: `${extension.name}/${entry.name}`,
@@ -130,7 +144,8 @@ export function createExtensions(options: ExtensionsOptions): Extensions {
 
     models(): Model[] {
       return usable().flatMap((extension) =>
-        modelsOf(extension).filter(entry => !entry.unavailable).map(entry => modelOf(extension, entry)),
+        modelsOf(extension).filter(entry => !entry.unavailable)
+          .map(entry => modelOf(extension, entry, options.asked)),
       );
     },
 
@@ -234,11 +249,11 @@ export function createExtensions(options: ExtensionsOptions): Extensions {
 }
 
 // A model an extension brings. A reply is one run of its program, which talks to its service.
-function modelOf(extension: Extension, entry: ModelEntry): Model {
+function modelOf(extension: Extension, entry: ModelEntry, asked?: () => Asked): Model {
   return {
     name: `${extension.name}/${entry.name}`,
     window: windowOf(extension, entry),
     ...(extension.manifest?.sees === true ? { sees: true as const } : {}),
-    reply: (request) => answer(extension, entry.name, request),
+    reply: (request) => answer(extension, entry.name, request, asked?.()),
   };
 }

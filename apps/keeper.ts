@@ -39,8 +39,8 @@ export function stamp(): string {
   // The keeper holds the remote server, so that one is as old as the keeper.
   look(join(import.meta.dir, "remote"));
   newest = Math.max(newest, statSync(import.meta.path).mtimeMs);
-  if (existsSync(shipped)) {
-    look(shipped);
+  for (const folder of [shipped, join(root, "models")]) {
+    if (existsSync(folder)) look(folder);
   }
   return String(Math.round(newest));
 }

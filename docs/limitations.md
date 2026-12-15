@@ -198,6 +198,19 @@ What does not work yet, or works with a limit, is written here.
 - Each response of an external model starts its program: a few tenths of a second more
   on call.
 - To get out of a provider, you delete the `login` file in your folder by hand.
+- The models of `anthropic`, `chatgpt` and `claude-code` are handwritten in each `extension.json`: when a
+  service changes them the list has to be updated, and an account can have a smaller window than is written.
+- The Anthropic key is given with `iris set anthropic ANTHROPIC_API_KEY`. One that is only in the
+  environment is not read: Iris keeps its environment's keys from every program it starts.
+- `claude-code` reaches Anthropic the way its own command-line program does, and `chatgpt` uses the access
+  OpenAI gives to programs on the person's computer: either service can stop it, and each one's terms
+  say whether a plan may be used this way.
+- Signing in to ChatGPT waits for the browser on port 1455: if it is busy, paste the address by hand.
+- `claude_usage` and `chatgpt_usage` read addresses that are not documented. If they change, the tool
+  says it cannot read the answer.
+- A model's program is started for each request, so a reply begins a moment later than it would from
+  code already loaded.
+- No source of models can be turned off: one that has what it needs is offered.
 - OpenRouter catalog access can succeed with an expired key. Inference requires an active key and an available endpoint for the selected model.
 - The local model is tried against a mock server, not on a real one. Iris Rules and
   Tools have been tested with Claude: a local model can use the worst tools, or not use

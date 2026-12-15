@@ -16,6 +16,10 @@
 !extensions/
 !extensions/*/extension.json
 !extensions/**/*.ts
+!models/
+!models/default.json
+!models/*/extension.json
+!models/**/*.ts
 !docs/
 !docs/cli.md
 !docker/

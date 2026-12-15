@@ -41,6 +41,7 @@
     "apps/remote/",
     "apps/macos/",
     "extensions/",
+    "models/",
     "docs/cli.md",
     "docs/architecture.md",
     "docs/extensions.md",

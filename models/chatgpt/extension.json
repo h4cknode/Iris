@@ -1,0 +1,24 @@
+{
+  "script": "chatgpt.ts",
+  "about": "ChatGPT: an agent thinks with OpenAI's models through your ChatGPT plan, Plus or Pro, with no API key.",
+  "logout": true,
+  "login": "your ChatGPT account, in the browser",
+  "sees": true,
+  "models": [
+    { "name": "gpt-6.3-astra", "about": "the latest Astra, for the hardest work", "window": 872000 },
+    { "name": "gpt-6.2-sol", "about": "the latest workhorse, for coding and everyday work", "window": 922000 },
+    { "name": "gpt-6.2-astra", "about": "the Astra before it", "window": 922000 },
+    { "name": "gpt-6.1-sol", "about": "the workhorse before it", "window": 872000 },
+    { "name": "gpt-6-astra", "about": "an older Astra", "window": 872000 },
+    { "name": "gpt-6-luna", "about": "fast and light, for easier work", "window": 872000 }
+  ],
+  "tools": [
+    {
+      "name": "chatgpt_usage",
+      "about": "How much of the person's ChatGPT plan is used: each Codex limit (5 hours, the week, and any other) with the time it resets, the models held back until then, the credits, and how many resets of the limit the person can use in Codex or ChatGPT. Changes nothing, and never uses a reset.",
+      "input": {},
+      "needs": "read",
+      "looks": true
+    }
+  ]
+}

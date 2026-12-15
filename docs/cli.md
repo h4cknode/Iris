@@ -112,23 +112,34 @@ Print the memory folder, notes about the person and their work, and any indexed 
 
 `iris runtime [--startup-model NAME] [--effort LEVEL] [--max-tokens N] [--window N] [--reset]`
 
-Read stored and effective defaults as JSON. Set individual properties of the built-in Anthropic provider for this Iris home. Supply an Anthropic model ID for `--startup-model`. Effort levels are `low`, `medium`, `high`, `xhigh` and `max`. `--max-tokens` limits reply tokens and `--window` specifies the model’s context window. Use `iris context` for an individual agent’s summarization threshold. `--reset` clears stored overrides before applying any values supplied with it. The keeper reads these settings for subsequent runs. `IRIS_MODEL` supplies a fallback model if the home has no stored model. Extension providers use their own settings.
+Read stored and effective defaults as JSON. Set what this Iris home asks of its models. `--startup-model` names the model an agent with none of its own works with, as `iris models` lists it; a name with no source before it is of the default's own source. Effort levels are `low`, `medium`, `high`, `xhigh` and `max`. `--max-tokens` limits reply tokens and `--window` specifies the model’s context window. Use `iris context` for an individual agent’s summarization threshold. `--reset` clears stored overrides before applying any values supplied with it. The keeper reads these settings for subsequent runs. `IRIS_MODEL` supplies a fallback model if the home has no stored model. Extension providers use their own settings.
 
 ## extensions
 
 `iris extensions`
 
-List installed extensions, their configuration keys, sign-in state and setup requirements. Secrets are masked. Bundled keys are listed below.
+List installed extensions (the sources of models are under `iris models`), their configuration keys, sign-in state and setup requirements. Secrets are masked. Bundled keys are listed below.
 
 | Extension | Configuration |
 | --- | --- |
 | azure-devops | `AZURE_DEVOPS_URL`, `AZURE_DEVOPS_TOKEN`, optional `AZURE_DEVOPS_PROJECT`, `AZURE_DEVOPS_TEAM` |
 | git | None |
-| local | `LOCAL_URL`, `LOCAL_MODEL`, `LOCAL_CONTEXT`, optional `LOCAL_KEY` |
-| openrouter | `OPENROUTER_API_KEY` |
 | telegram | `TELEGRAM_AGENT`, `TELEGRAM_TOKEN`, optional `TELEGRAM_SUGGESTIONS` (`on` or `off`) |
 
 `git` and `azure-devops` bring tools that only read. Give `AZURE_DEVOPS_TOKEN` a personal access token with Read scopes only: Code, Work Items, Build, Release, Test Management, Wiki, Project and Team. Their tools are assigned to an agent like any other, by IDs such as `extension/git/git_status`: see `iris tools`.
+
+## models
+
+`iris models`
+
+List the sources of models, which are in `models/` beside Iris's code and in the home: whether each is ready, the models it brings, and what it still needs. Give a key with `iris set`, sign in with `iris login`.
+
+| Source | Configuration |
+| --- | --- |
+| anthropic | `ANTHROPIC_API_KEY` |
+| chatgpt, claude-code | Browser sign-in with `iris login` |
+| local | `LOCAL_URL`, `LOCAL_MODEL`, `LOCAL_CONTEXT`, optional `LOCAL_KEY` |
+| openrouter | `OPENROUTER_API_KEY` |
 
 ## set
 
@@ -152,7 +163,7 @@ Start the provider’s sign-in flow. The provider can open a browser and ask for
 
 `iris logout <extension>`
 
-Remove the local sign-in and stored OAuth credentials for an extension supporting logout. Provider-side account sessions are managed by the provider. For an API-key connection use `iris unset`.
+Remove the local sign-in and stored OAuth credentials for an extension or a source of models supporting logout, such as `chatgpt` and `claude-code`. Provider-side account sessions are managed by the provider. For an API-key connection use `iris unset`.
 
 ## chat
 

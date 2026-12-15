@@ -75,7 +75,7 @@ export function checkSession(iris: Iris, agent: Agent, id: string): string {
   return id;
 }
 
-/** Check native provider limits before persisting any part of the update. */
+/** Check what a home asks of its models before persisting any part of the update. */
 export function validateStartup(options: StartupModel): void {
   if (options.model !== undefined && !options.model.trim()) throw new Error("A startup model needs a name.");
   if (options.effort !== undefined && !["low", "medium", "high", "xhigh", "max"].includes(options.effort)) {

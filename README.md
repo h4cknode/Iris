@@ -33,7 +33,19 @@ bun run iris --help
 bun run iris
 ```
 
-The help command needs no account or key. For a conversation, choose a [model provider](docs/extensions.md#model-providers). Iris uses the provider you choose.
+The help command needs no account or key. For a conversation Iris needs a model, and comes with five ways to
+get one, in [`models/`](models/): none is built in.
+
+```sh
+bun run iris models                                # what there is, and what each still needs
+bun run iris set anthropic ANTHROPIC_API_KEY       # Claude with a key of your own, or
+bun run iris login claude-code                     # Claude with your Claude plan, or
+bun run iris login chatgpt                         # OpenAI's models with your ChatGPT plan
+```
+
+OpenRouter and a model on your own computer are there too. An agent with no model of its own works with
+`anthropic/claude-opus-5-5`; give it another with `iris model NAME MODEL`. More in
+[Model providers](docs/extensions.md#model-providers).
 
 ### Run Iris with BrowserOS Neo in Docker
 

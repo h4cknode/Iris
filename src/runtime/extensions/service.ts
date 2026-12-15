@@ -9,12 +9,17 @@ import type { ModelReply, ModelRequest, Talk } from "../types.ts";
 import type { Extension } from "./folder.ts";
 import { end, start } from "./program.ts";
 
+/** What the home asks of a model with each request. A program keeps to what its service has. */
+export type Asked = { effort?: string; maxTokens?: number };
+
 /**
  * Ask an extension's program for one reply of the model it calls `model`. Each piece of text it
  * prints is passed on as it comes, for whoever watches; its last line is the reply. Rejects with
  * what the program said last when it fails, or when its reply cannot be read.
  */
-export function answer(extension: Extension, model: string, request: ModelRequest): Promise<ModelReply> {
+export function answer(
+  extension: Extension, model: string, request: ModelRequest, settings?: Asked,
+): Promise<ModelReply> {
   return new Promise((done, failed) => {
     const child = start(extension, "model", extension.dir);
     const stop = (): void => end(extension, child.pid);
@@ -51,7 +56,7 @@ export function answer(extension: Extension, model: string, request: ModelReques
     child.on("close", (code) => settle(code));
     child.stdin.on("error", () => {});
     const { system, turns, tools } = request;
-    child.stdin.end(JSON.stringify({ model, system, turns, tools }));
+    child.stdin.end(JSON.stringify({ model, system, turns, tools, ...(settings && { settings }) }));
   });
 }
 

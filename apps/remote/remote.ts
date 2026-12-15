@@ -8,7 +8,7 @@
 import { spawn } from "node:child_process";
 import { homedir } from "node:os";
 import { join, resolve } from "node:path";
-import { anthropic, openIris } from "../../src/runtime/iris.ts";
+import { openIris } from "../../src/runtime/iris.ts";
 import { remotePlace } from "./place.ts";
 import { openDoor } from "./server.ts";
 
@@ -17,8 +17,7 @@ const SERVICE = "_iris-agent._tcp";
 const AGAIN_MS = 10_000;
 
 const home = resolve(process.env.IRIS_HOME || join(homedir(), ".iris"));
-// The model is never called from here: the keeper does the work.
-const iris = openIris({ home, model: (settings) => anthropic(settings) });
+const iris = openIris({ home });
 const place = remotePlace(home);
 const say = (line: string): void => console.log(`${new Date().toLocaleTimeString("en-GB")} remote: ${line}`);
 
