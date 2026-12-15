@@ -1,0 +1,27 @@
+#!/bin/bash
+set -eu
+
+# Neo's entrypoint owns its display stack and flushes the browser profile on TERM.
+browser_pid=
+keeper_pid=
+shutdown() {
+  trap - EXIT
+  trap '' TERM INT
+  for child in "$keeper_pid" "$browser_pid"; do
+    if [[ -n "$child" ]]; then kill -TERM "$child" 2>/dev/null || true; fi
+  done
+  wait || true
+}
+trap shutdown EXIT
+trap 'exit 0' TERM INT
+
+setpriv --reuid=iris --regid=iris --init-groups -- env HOME=/var/lib/iris bun /opt/iris/docker/first_start.ts
+neo-entrypoint &
+browser_pid=$!
+until neo-healthcheck >/dev/null 2>&1; do
+  if ! kill -0 "$browser_pid" 2>/dev/null; then wait "$browser_pid"; exit 1; fi
+  sleep 0.5
+done
+iris up &
+keeper_pid=$!
+wait -n "$browser_pid" "$keeper_pid"

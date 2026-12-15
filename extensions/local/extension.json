@@ -1,0 +1,26 @@
+{
+  "script": "local.ts",
+  "about": "A model of your own: an agent thinks with one that runs on your computer or on your network, behind a server that speaks the chat completions format, such as Ollama, vLLM, NIM, llama.cpp or LM Studio.",
+  "models": [
+    { "name": "model", "about": "the one your server runs", "window": "LOCAL_CONTEXT" }
+  ],
+  "settings": {
+    "LOCAL_URL": {
+      "kind": "text",
+      "about": "where the server answers, up to /v1: http://192.168.1.20:8000/v1"
+    },
+    "LOCAL_MODEL": {
+      "kind": "text",
+      "about": "the model, by the name the server knows it"
+    },
+    "LOCAL_CONTEXT": {
+      "kind": "number",
+      "about": "how many tokens it reads at once, as the server is set: 64000"
+    },
+    "LOCAL_KEY": {
+      "kind": "secret",
+      "optional": true,
+      "about": "the key the server asks for; leave it out when it asks for none"
+    }
+  }
+}

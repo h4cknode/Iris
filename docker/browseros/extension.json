@@ -1,0 +1,291 @@
+{
+  "about": "BrowserOS Neo in this container. Open and interact with pages in the persistent browser profile.",
+  "script": "browseros.ts",
+  "tools": [
+    {
+      "name": "browser_tabs",
+      "about": "List the open web tabs in BrowserOS with scoped page handles. To close a tab, use browseros_tabs with its handle as context and the close action.",
+      "needs": "read",
+      "looks": true
+    },
+    {
+      "name": "browser_read",
+      "about": "Read visible text, logs and referenced controls in a tab. To search a long page, pass a literal phrase.",
+      "input": {
+        "page": "Page handle from browser_tabs or browser_open",
+        "find": "A phrase to find, or an empty string for the page overview"
+      },
+      "needs": "read",
+      "looks": true
+    },
+    {
+      "name": "browser_open",
+      "about": "Open an HTTP(S) address in a new tab or follow a link from the current view. Let the user take over in the viewer to sign in.",
+      "input": {
+        "page": "new for a new tab, otherwise the existing page handle",
+        "target": "Full web address for a new tab, or the link reference from that tab's last view"
+      },
+      "needs": "write"
+    },
+    {
+      "name": "browser_act",
+      "about": "Click a visible control, fill a field, select an option, or check a box. Returns the updated page. If an action's outcome is uncertain, inspect the page before any repeat.",
+      "input": {
+        "page": "Page handle",
+        "ref": "Complete control reference from the last view",
+        "action": "click, fill, select, check or uncheck",
+        "value": "Text to fill or option value to select. Empty string for other actions"
+      },
+      "needs": "shell"
+    },
+    {
+      "name": "browseros_browser_profiles",
+      "about": "Discover existing regular browser profiles (list) or load one (load).",
+      "input": {
+        "context": "New task: new. To continue use the browserContext from the prior result, or a page handle returned by browser_open/browser_tabs.",
+        "args": "Native JSON object or ? for the complete schema. Fields: action?, browserProfileId?, name?, session?"
+      },
+      "needs": "shell"
+    },
+    {
+      "name": "browseros_browser_target",
+      "about": "Select a browser profile for this task: get, set (exact name or browserProfileId), set_window (windowId; strict=true pins), clear_window, or clear.",
+      "input": {
+        "context": "New task: new. To continue use the browserContext from the prior result, or a page handle returned by browser_open/browser_tabs.",
+        "args": "Native JSON object or ? for the complete schema. Fields: action?, browserProfileId?, name?, session?, strict?, windowId?"
+      },
+      "needs": "shell"
+    },
+    {
+      "name": "browseros_tabs",
+      "about": "List, get active, open, or close a BrowserOS tab. To close the tab just used, supply its page handle as context with {\"action\":\"close\"}, or pass the native page number in the page field.",
+      "input": {
+        "context": "New task: new. To continue use the browserContext from the prior result, or a page handle returned by browser_open/browser_tabs.",
+        "args": "Native JSON object or ? for the complete schema. Fields: action?, groupId?, page?, session?, url?"
+      },
+      "needs": "shell",
+      "pageContext": true
+    },
+    {
+      "name": "browseros_tab_groups",
+      "about": "Manage tab groups: list groups, group pages, update a group (title/color/collapsed), ungroup pages, or close a group.",
+      "input": {
+        "context": "New task: new. To continue use the browserContext from the prior result, or a page handle returned by browser_open/browser_tabs.",
+        "args": "Native JSON object or ? for the complete schema. Fields: action?, collapsed?, color?, groupId?, pages?, session?, title?"
+      },
+      "needs": "shell"
+    },
+    {
+      "name": "browseros_history",
+      "about": "Get recent browser history entries, including URLs, titles, visit times, and visit counts.",
+      "input": {
+        "context": "New task: new. To continue use the browserContext from the prior result, or a page handle returned by browser_open/browser_tabs.",
+        "args": "Native JSON object or ? for the complete schema. Fields: maxResults?, session?"
+      },
+      "needs": "read",
+      "looks": true
+    },
+    {
+      "name": "browseros_credentials",
+      "about": "Use the browser password manager to list, add, or fill credentials. Prefer saved credential IDs or human handoff for entry. Filling alone does not submit a form.",
+      "input": {
+        "context": "New task: new. To continue use the browserContext from the prior result, or a page handle returned by browser_open/browser_tabs.",
+        "args": "Native JSON object or ? for the complete schema. Fields: action, credentialId?, cursor?, limit?, page?, password?, query?, session?, username?"
+      },
+      "needs": "shell",
+      "pageContext": true
+    },
+    {
+      "name": "browseros_payment_cards",
+      "about": "Use the browser payment manager to list, add, or fill cards. Prefer a saved card ID or human handoff for entry. Filling alone does not submit a payment.",
+      "input": {
+        "context": "New task: new. To continue use the browserContext from the prior result, or a page handle returned by browser_open/browser_tabs.",
+        "args": "Native JSON object or ? for the complete schema. Fields: action, card?, cardId?, page?, session?"
+      },
+      "needs": "shell",
+      "pageContext": true
+    },
+    {
+      "name": "browseros_navigate",
+      "about": "Navigate a page: load a url, or go back/forward/reload.",
+      "input": {
+        "context": "New task: new. To continue use the browserContext from the prior result, or a page handle returned by browser_open/browser_tabs.",
+        "args": "Native JSON object or ? for the complete schema. Fields: action?, page, session?, url?"
+      },
+      "needs": "write",
+      "pageContext": true
+    },
+    {
+      "name": "browseros_snapshot",
+      "about": "Capture the page as an indented accessibility tree.",
+      "input": {
+        "context": "New task: new. To continue use the browserContext from the prior result, or a page handle returned by browser_open/browser_tabs.",
+        "args": "Native JSON object or ? for the complete schema. Fields: depth?, mode?, page, session?"
+      },
+      "needs": "read",
+      "looks": true,
+      "pageContext": true
+    },
+    {
+      "name": "browseros_diff",
+      "about": "Show what changed on the page since the last snapshot/diff - a cheap way to see an action's effect without re-dumping the whole tree.",
+      "input": {
+        "context": "New task: new. To continue use the browserContext from the prior result, or a page handle returned by browser_open/browser_tabs.",
+        "args": "Native JSON object or ? for the complete schema. Fields: page, session?"
+      },
+      "needs": "read",
+      "looks": true,
+      "pageContext": true
+    },
+    {
+      "name": "browseros_act",
+      "about": "Interact with controls, coordinates, forms, scrolling, dragging and dialogs. Use element refs from a current snapshot. A batched form uses fields[].",
+      "input": {
+        "context": "New task: new. To continue use the browserContext from the prior result, or a page handle returned by browser_open/browser_tabs.",
+        "args": "Native JSON object or ? for the complete schema. Fields: amount?, button?, clear?, clickCount?, diff?, direction?, endX?, endY?, fields?, key?, kind, page, ref?, sensitive?, session?, startX?, startY?, targetRef?, text?, value?, x?, y?"
+      },
+      "needs": "shell",
+      "pageContext": true
+    },
+    {
+      "name": "browseros_download",
+      "about": "Click an element (by ref from the last snapshot) to trigger a file download.",
+      "input": {
+        "context": "New task: new. To continue use the browserContext from the prior result, or a page handle returned by browser_open/browser_tabs.",
+        "args": "Native JSON object or ? for the complete schema. Fields: page, ref, session?"
+      },
+      "needs": "shell",
+      "pageContext": true
+    },
+    {
+      "name": "browseros_upload",
+      "about": "Select local files on a file input or upload button using a snapshot ref.",
+      "input": {
+        "context": "New task: new. To continue use the browserContext from the prior result, or a page handle returned by browser_open/browser_tabs.",
+        "args": "Native JSON object or ? for the complete schema. Fields: file?, files?, page, ref?, session?"
+      },
+      "needs": "shell",
+      "pageContext": true
+    },
+    {
+      "name": "browseros_read",
+      "about": "Extract page content as markdown (default), plain text, links, or console errors.",
+      "input": {
+        "context": "New task: new. To continue use the browserContext from the prior result, or a page handle returned by browser_open/browser_tabs.",
+        "args": "Native JSON object or ? for the complete schema. Fields: format?, includeImages?, includeLinks?, page, selector?, session?, viewportOnly?"
+      },
+      "needs": "read",
+      "looks": true,
+      "pageContext": true
+    },
+    {
+      "name": "browseros_read_output",
+      "about": "Read an earlier output or its parts in the same browser context. Use nextOffset to continue text or byte chunks.",
+      "input": {
+        "context": "New task: new. To continue use the browserContext from the prior result, or a page handle returned by browser_open/browser_tabs.",
+        "args": "Native JSON object or ? for the complete schema. Fields: encoding?, limit?, offset?, outputId, part?, session?"
+      },
+      "needs": "read",
+      "looks": true
+    },
+    {
+      "name": "browseros_grep",
+      "about": "Search the page without dumping it.",
+      "input": {
+        "context": "New task: new. To continue use the browserContext from the prior result, or a page handle returned by browser_open/browser_tabs.",
+        "args": "Native JSON object or ? for the complete schema. Fields: limit?, over?, page, pattern, session?"
+      },
+      "needs": "read",
+      "looks": true,
+      "pageContext": true
+    },
+    {
+      "name": "browseros_screenshot",
+      "about": "Capture a screenshot of the page, returned inline.",
+      "input": {
+        "context": "New task: new. To continue use the browserContext from the prior result, or a page handle returned by browser_open/browser_tabs.",
+        "args": "Native JSON object or ? for the complete schema. Fields: annotate?, format?, fullPage?, page, quality?, scale?, session?, size?"
+      },
+      "needs": "read",
+      "looks": true,
+      "pageContext": true
+    },
+    {
+      "name": "browseros_pdf",
+      "about": "Print the page to a PDF and save it to a BrowserOS output file, returning the path.",
+      "input": {
+        "context": "New task: new. To continue use the browserContext from the prior result, or a page handle returned by browser_open/browser_tabs.",
+        "args": "Native JSON object or ? for the complete schema. Fields: background?, landscape?, page, preferCSSPageSize?, printBackground?, session?"
+      },
+      "needs": "read",
+      "looks": true,
+      "pageContext": true
+    },
+    {
+      "name": "browseros_wait",
+      "about": "Wait on a signal: for=\"text\" (substring appears) or for=\"selector\" (CSS selector matches) beat a blind pause.",
+      "input": {
+        "context": "New task: new. To continue use the browserContext from the prior result, or a page handle returned by browser_open/browser_tabs.",
+        "args": "Native JSON object or ? for the complete schema. Fields: for?, page, session?, timeout?, value?"
+      },
+      "needs": "read",
+      "looks": true,
+      "pageContext": true
+    },
+    {
+      "name": "browseros_windows",
+      "about": "Manage browser windows: list, create, or close.",
+      "input": {
+        "context": "New task: new. To continue use the browserContext from the prior result, or a page handle returned by browser_open/browser_tabs.",
+        "args": "Native JSON object or ? for the complete schema. Fields: action?, session?, windowId?"
+      },
+      "needs": "shell"
+    },
+    {
+      "name": "browseros_evaluate_in_page",
+      "about": "Evaluate JavaScript in the page's own main world, where the page's scripts run and can watch it: hooks the page installed on built-ins see every call, and the page can read globals the script sets.",
+      "input": {
+        "context": "New task: new. To continue use the browserContext from the prior result, or a page handle returned by browser_open/browser_tabs.",
+        "args": "Native JSON object or ? for the complete schema. Fields: code?, func?, maxChars?, page, session?, settle?, timeout?"
+      },
+      "needs": "shell",
+      "pageContext": true
+    },
+    {
+      "name": "browseros_run",
+      "about": "Perform multiple browser steps in one bounded call using the native BrowserOS SDK. Send ? for exact SDK methods. The runtime operates inside BrowserOS.",
+      "input": {
+        "context": "New task: new. To continue use the browserContext from the prior result, or a page handle returned by browser_open/browser_tabs.",
+        "args": "Native JSON object or ? for the complete schema. Fields: code, maxChars?, session?, timeout?"
+      },
+      "needs": "shell"
+    },
+    {
+      "name": "browseros_name_session",
+      "about": "Name this browser session at the start of a task: a small lowercase 2-3 word label for what it is doing, e.g.",
+      "input": {
+        "context": "New task: new. To continue use the browserContext from the prior result, or a page handle returned by browser_open/browser_tabs.",
+        "args": "Native JSON object or ? for the complete schema. Fields: category?, name, session?, summary?"
+      },
+      "needs": "write"
+    },
+    {
+      "name": "browseros_save_skill",
+      "about": "When you finish a repeatable browser task the user is likely to run again, save it as a BrowserOS neo skill so it can be re-run by name later; save genuinely repeatable, user-valuable tasks, not one-offs.",
+      "input": {
+        "context": "New task: new. To continue use the browserContext from the prior result, or a page handle returned by browser_open/browser_tabs.",
+        "args": "Native JSON object or ? for the complete schema. Fields: description, learnedNotes?, name, session?, site?, steps?"
+      },
+      "needs": "shell"
+    },
+    {
+      "name": "browseros_mark_skill_run",
+      "about": "Mark this browser session as a run of a saved skill so BrowserOS neo records the run and its cost once the session ends.",
+      "input": {
+        "context": "New task: new. To continue use the browserContext from the prior result, or a page handle returned by browser_open/browser_tabs.",
+        "args": "Native JSON object or ? for the complete schema. Fields: name, session?"
+      },
+      "needs": "write"
+    }
+  ]
+}

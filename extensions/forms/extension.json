@@ -1,0 +1,50 @@
+{
+  "script": "forms.ts",
+  "about": "Prepare and submit cases on a configured Forms API portal. Submission presents the exact recipient, content and draft revision for review.",
+  "settings": {
+    "FORMS_URL": {
+      "kind": "text",
+      "about": "Base URL of a trusted portal implementing the Iris Forms API."
+    },
+    "FORMS_TOKEN": {
+      "kind": "secret",
+      "optional": true,
+      "about": "Optional bearer token scoped to the portal."
+    }
+  },
+  "tools": [
+    {
+      "name": "case_read",
+      "draftAction": "read",
+      "needs": "read",
+      "input": {
+        "caseId": "Exact case identifier."
+      },
+      "about": "Read the case, its source records, draft and existing submission receipt.",
+      "looks": true
+    },
+    {
+      "name": "case_draft",
+      "draftAction": "draft",
+      "needs": "write",
+      "input": {
+        "caseId": "Exact case identifier.",
+        "recipient": "Exact recipient from the case instructions.",
+        "content": "Complete proposed submission text."
+      },
+      "about": "Save a draft only. Returns its revision. Does not submit it."
+    },
+    {
+      "name": "case_submit",
+      "draftAction": "submit",
+      "needs": "write",
+      "input": {
+        "caseId": "Exact case identifier.",
+        "recipient": "Exact recipient from the case instructions.",
+        "content": "Complete proposed submission text.",
+        "revision": "Revision returned by case_draft."
+      },
+      "about": "Request human approval to submit this exact revision, recipient and content. Returns the portal receipt."
+    }
+  ]
+}

@@ -1,0 +1,158 @@
+/* The observer's look: one set of tokens, light and dark; a colour for each kind of operation and
+   a tone for each way a run can go. The spectrum is kept for what is awake right now. */
+:root {
+  --bg: #f3f2f8;
+  --surface: #ffffff;
+  --sunk: #eceaf4;
+  --line: #dcdae8;
+  --ink: #17162a;
+  --muted: #67657f;
+  --accent: #5a46d4;
+  --good: #17865a;
+  --bad: #cc3a3a;
+  --warn: #a86a00;
+  --live: #5a46d4;
+  --k-cmd: #a86a00;
+  --k-tool: #0a7cae;
+  --k-msg: #17865a;
+  --k-ask: #bf3577;
+  --k-timer: #7c7300;
+  --k-news: #6d6a8c;
+  --k-note: #7350cf;
+  --k-fail: #cc3a3a;
+  --a-0: #5a46d4;
+  --a-1: #0d8f84;
+  --a-2: #c06a00;
+  --a-3: #bf3577;
+  --spectrum: linear-gradient(90deg, #7c5cff, #29b6f6, #2dd4a8, #f5c542, #ff7a59);
+  --display: ui-serif, "New York", "Iowan Old Style", Georgia, serif;
+  --body: ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  --mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  --shadow: 0 1px 2px rgb(20 18 50 / .06), 0 8px 24px rgb(20 18 50 / .05);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    color-scheme: dark;
+    --bg: #0c0c16;
+    --surface: #13131f;
+    --sunk: #0f0f1a;
+    --line: #25253a;
+    --ink: #ecebf7;
+    --muted: #8e8ca8;
+    --accent: #9d8cff;
+    --good: #45d596;
+    --bad: #ff6f6f;
+    --warn: #f2b84b;
+    --live: #9d8cff;
+    --k-cmd: #f2b84b;
+    --k-tool: #5cc6f5;
+    --k-msg: #5fdca0;
+    --k-ask: #ff8fbb;
+    --k-timer: #e3d36a;
+    --k-news: #a3a0c0;
+    --k-note: #b59cff;
+    --k-fail: #ff6f6f;
+    --a-0: #9d8cff;
+    --a-1: #34d3c0;
+    --a-2: #f5a23c;
+    --a-3: #ff8fbb;
+    --shadow: 0 1px 2px rgb(0 0 0 / .4), 0 10px 30px rgb(0 0 0 / .25);
+  }
+}
+
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --bg: #0c0c16;
+  --surface: #13131f;
+  --sunk: #0f0f1a;
+  --line: #25253a;
+  --ink: #ecebf7;
+  --muted: #8e8ca8;
+  --accent: #9d8cff;
+  --good: #45d596;
+  --bad: #ff6f6f;
+  --warn: #f2b84b;
+  --live: #9d8cff;
+  --k-cmd: #f2b84b;
+  --k-tool: #5cc6f5;
+  --k-msg: #5fdca0;
+  --k-ask: #ff8fbb;
+  --k-timer: #e3d36a;
+  --k-news: #a3a0c0;
+  --k-note: #b59cff;
+  --k-fail: #ff6f6f;
+  --a-0: #9d8cff;
+  --a-1: #34d3c0;
+  --a-2: #f5a23c;
+  --a-3: #ff8fbb;
+  --shadow: 0 1px 2px rgb(0 0 0 / .4), 0 10px 30px rgb(0 0 0 / .25);
+}
+
+.k-cmd {
+  --k: var(--k-cmd);
+}
+
+.k-tool {
+  --k: var(--k-tool);
+}
+
+.k-msg {
+  --k: var(--k-msg);
+}
+
+.k-ask {
+  --k: var(--k-ask);
+}
+
+.k-timer {
+  --k: var(--k-timer);
+}
+
+.k-news {
+  --k: var(--k-news);
+}
+
+.k-note {
+  --k: var(--k-note);
+}
+
+.k-fail {
+  --k: var(--k-fail);
+}
+
+.t-good {
+  --tone: var(--good);
+}
+
+.t-bad {
+  --tone: var(--bad);
+}
+
+.t-warn {
+  --tone: var(--warn);
+}
+
+.t-live {
+  --tone: var(--live);
+}
+
+.t-mute {
+  --tone: var(--muted);
+}
+
+.a-0 {
+  --c: var(--a-0);
+}
+
+.a-1 {
+  --c: var(--a-1);
+}
+
+.a-2 {
+  --c: var(--a-2);
+}
+
+.a-3 {
+  --c: var(--a-3);
+}

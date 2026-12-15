@@ -1,0 +1,6 @@
+#!/bin/sh
+set -eu
+if [ "$(id -u)" = 0 ]; then
+  exec setpriv --reuid=iris --regid=iris --init-groups -- env HOME=/var/lib/iris USER=iris LOGNAME=iris "$0" "$@"
+fi
+exec bun /opt/iris/apps/terminal/cli/cli.ts "$@"

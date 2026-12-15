@@ -1,0 +1,50 @@
+/* The conversation: what the person and the agent wrote to each other. */
+.chat {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.chat .day {
+  margin: 0 -14px;
+}
+
+.said {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 3px;
+}
+
+.said.me {
+  align-items: flex-end;
+}
+
+.bubble {
+  background: var(--sunk);
+  border: 1px solid transparent;
+  border-radius: 14px 14px 14px 4px;
+  padding: 8px 13px;
+  max-width: 88%;
+  max-height: 260px;
+  overflow: hidden auto;
+  cursor: pointer;
+}
+
+.said.me .bubble {
+  background: color-mix(in srgb, var(--accent) 16%, var(--surface));
+  border-radius: 14px 14px 4px 14px;
+}
+
+.said.ask .bubble {
+  border-color: var(--warn);
+}
+
+.under {
+  font-size: 11.5px;
+  color: var(--muted);
+}
+
+.under .tag {
+  margin: 0 0 0 6px;
+}

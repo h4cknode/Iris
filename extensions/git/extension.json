@@ -1,0 +1,131 @@
+{
+  "script": "git.ts",
+  "about": "Git, to look only: the state, the history and the differences of a repository in an agent's workspace. Nothing here changes a file, a branch or the index, and nothing reaches a remote.",
+  "tools": [
+    {
+      "name": "git_status",
+      "needs": "read",
+      "looks": true,
+      "about": "See where a repository stands: the branch and how far it is ahead of or behind its upstream, the files staged, changed and not yet tracked (up to 300), a merge or a rebase left unfinished, the stashes, and when it last fetched. Call it before saying anything about the state of the work. What it shows of a remote is as of that last fetch: nothing here fetches.",
+      "input": {
+        "repo": "Folder of the repository, as a path in your workspace. Empty when the workspace itself is the repository."
+      }
+    },
+    {
+      "name": "git_log",
+      "needs": "read",
+      "looks": true,
+      "about": "List commits, newest first: hash, date, author, subject, and the branches and tags that point at each. 30 at a time when count is empty, 100 at most; a note at the end gives the skip to read on with. To see what one commit changed, use git_show.",
+      "input": {
+        "repo": "Folder of the repository, as a path in your workspace. Empty when the workspace itself is the repository.",
+        "range": "A branch, a tag, a commit, or a range such as main..feature: the commits of feature that main does not have. Empty for the current branch.",
+        "path": "Only the commits that touched this file or folder, as a path from the repository's top. Empty for all.",
+        "author": "Only the commits whose author's name or email holds this text. Empty for anyone.",
+        "since": "Only the commits after this date: 2026-12-01, or yesterday, or 2 weeks ago. Empty for no limit.",
+        "count": "How many commits, from 1 to 100. Empty for 30.",
+        "skip": "How many commits to pass by first, to read on. Empty for none."
+      }
+    },
+    {
+      "name": "git_show",
+      "needs": "read",
+      "looks": true,
+      "about": "See one commit whole: its message, author and date, the files it touched with how much, and the patch. A merge is shown against its first parent. A long patch comes in parts of 400 lines, and a note at the end gives the offset to read on from; path narrows it to one file.",
+      "input": {
+        "repo": "Folder of the repository, as a path in your workspace. Empty when the workspace itself is the repository.",
+        "commit": "The commit: a hash, a branch or a tag. Empty for the last commit of the current branch.",
+        "path": "Only what the commit changed in this file or folder, as a path from the repository's top. Empty for all of it.",
+        "offset": "First line to return, to read on. Empty for 1."
+      }
+    },
+    {
+      "name": "git_diff",
+      "needs": "read",
+      "looks": true,
+      "about": "See the differences in a repository: what changed and is not yet staged, what is staged, or what differs between two commits or branches. Gives how much each file changed, then the patch, in parts of 400 lines with the offset to read on from. A new file not yet added is in none of it: git_status lists those.",
+      "input": {
+        "repo": "Folder of the repository, as a path in your workspace. Empty when the workspace itself is the repository.",
+        "what": "What to compare. Empty: what changed and is not staged. staged: what is staged for the next commit. One name, such as HEAD or main: the working tree against it, so HEAD is everything not yet committed. a..b: from a to b. a...b: what b changed since it left a.",
+        "path": "Only this file or folder, as a path from the repository's top. Empty for every file.",
+        "offset": "First line to return, to read on. Empty for 1."
+      }
+    },
+    {
+      "name": "git_blame",
+      "needs": "read",
+      "looks": true,
+      "about": "See who last changed each line of a file, in which commit and when: the way to learn why a line is as it is, with git_show on the commit it names. Up to 400 lines at a time, with the lines to read on from. It reads the file as committed: lines changed and not yet committed are not in it.",
+      "input": {
+        "repo": "Folder of the repository, as a path in your workspace. Empty when the workspace itself is the repository.",
+        "path": "The file, as a path from the repository's top.",
+        "lines": "The lines to explain, such as 40-80, or one line to start from. Empty for the start of the file.",
+        "ref": "The file as it was at this commit, branch or tag. Empty for the last commit of the current branch."
+      }
+    },
+    {
+      "name": "git_branches",
+      "needs": "read",
+      "looks": true,
+      "about": "List branches, the most recently committed first: the current one marked with *, the last commit and its date, the upstream with how far ahead or behind, and whether it is already merged into the current branch. Up to 100; name narrows the list. Remote branches are as of the last fetch.",
+      "input": {
+        "repo": "Folder of the repository, as a path in your workspace. Empty when the workspace itself is the repository.",
+        "which": "local, remote or all. Empty for local.",
+        "name": "Only the branches whose name holds this text. Empty for all."
+      }
+    },
+    {
+      "name": "git_file_at",
+      "needs": "read",
+      "looks": true,
+      "about": "Read a file as it was at a commit, a branch or a tag: how it looked before a change, or on another branch, without switching to it. Returns numbered lines, 400 at a time, with the offset to read on from. Given a folder, it lists what the folder held. The file as it is now in the workspace is read like any other file.",
+      "input": {
+        "repo": "Folder of the repository, as a path in your workspace. Empty when the workspace itself is the repository.",
+        "path": "The file or folder, as a path from the repository's top. Empty for the top folder.",
+        "ref": "The commit, branch or tag. Empty for the last commit of the current branch.",
+        "offset": "First line to return, to read on. Empty for 1."
+      }
+    },
+    {
+      "name": "git_search",
+      "needs": "read",
+      "looks": true,
+      "about": "Search the history of the current branch. In messages: the commits whose message holds the text. In code: the commits that added or removed the text, which is how to find when a line came or went. 30 commits at a time, newest first, with the skip to read on with. It does not search the files as they are now.",
+      "input": {
+        "repo": "Folder of the repository, as a path in your workspace. Empty when the workspace itself is the repository.",
+        "text": "The words or the code to look for, as they are written: not a pattern.",
+        "in": "messages or code. Empty for messages.",
+        "path": "Only the commits that touched this file or folder, as a path from the repository's top. Empty for all.",
+        "skip": "How many commits to pass by first, to read on. Empty for none."
+      }
+    },
+    {
+      "name": "git_tags",
+      "needs": "read",
+      "looks": true,
+      "about": "List tags, newest first, with their date and message, and say where the current commit stands after the last one. Up to 100; name narrows the list. Use it to learn which version a change went into, or what the last release was.",
+      "input": {
+        "repo": "Folder of the repository, as a path in your workspace. Empty when the workspace itself is the repository.",
+        "name": "Only the tags whose name holds this text. Empty for all."
+      }
+    },
+    {
+      "name": "git_stashes",
+      "needs": "read",
+      "looks": true,
+      "about": "List the stashes, the work put aside without a commit, or see what one of them holds: the files it changed and the patch, up to 400 lines. Use it when work seems to be missing: it may be put aside here.",
+      "input": {
+        "repo": "Folder of the repository, as a path in your workspace. Empty when the workspace itself is the repository.",
+        "show": "The number of one stash, such as 0 for the newest, to see what it holds. Empty for the list."
+      }
+    },
+    {
+      "name": "git_remotes",
+      "needs": "read",
+      "looks": true,
+      "about": "See where a repository fetches from and pushes to: each remote with its addresses and its default branch. A name or a password kept in an address is not shown. Use it to learn which service hosts the code.",
+      "input": {
+        "repo": "Folder of the repository, as a path in your workspace. Empty when the workspace itself is the repository."
+      }
+    }
+  ]
+}

@@ -1,0 +1,276 @@
+/* The log, run by run, with the steps of each run. */
+/* Log, steps, conversation */
+.log {
+  margin: 0 -14px;
+}
+
+.day {
+  font: 500 11px/1 var(--mono);
+  letter-spacing: .08em;
+  text-transform: uppercase;
+  color: var(--muted);
+  padding: 10px 14px 6px;
+  background: var(--sunk);
+  border-top: 1px solid var(--line);
+  position: sticky;
+  top: 0;
+  z-index: 1;
+}
+
+.log > .day:first-child {
+  border-top: 0;
+}
+
+.run {
+  border-top: 1px solid var(--line);
+}
+
+.run.open {
+  background: color-mix(in srgb, var(--sunk) 55%, transparent);
+}
+
+.runhead {
+  display: grid;
+  grid-template-columns: 8px 40px minmax(0, 1fr) auto auto 16px;
+  gap: 10px;
+  align-items: center;
+  width: 100%;
+  text-align: left;
+  border: 0;
+  background: none;
+  padding: 7px 14px;
+}
+
+.runhead:hover {
+  background: var(--sunk);
+}
+
+.time {
+  font: 12px var(--mono);
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.runtitle {
+  font-weight: 500;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.runwho {
+  margin-right: 8px;
+  color: var(--muted);
+  font-weight: 600;
+}
+
+.run.s-quiet .runtitle {
+  color: var(--muted);
+  font-weight: 400;
+}
+
+.runmeta {
+  display: inline-flex;
+  gap: 10px;
+  align-items: center;
+  font: 12px var(--mono);
+  color: var(--muted);
+}
+
+.runmeta span {
+  display: inline-flex;
+  gap: 4px;
+  align-items: center;
+}
+
+.runmeta .k-cmd, .runmeta .k-tool {
+  color: var(--k);
+}
+
+.runmeta .t-warn {
+  color: var(--warn);
+}
+
+.chev {
+  color: var(--muted);
+  display: grid;
+  transition: transform .15s;
+}
+
+.run.open .chev {
+  transform: rotate(90deg);
+}
+
+.s-on .dot {
+  animation: pulse 1.6s ease-in-out infinite;
+}
+
+.steps {
+  padding: 2px 14px 10px;
+}
+
+.steps.flat {
+  padding: 0;
+}
+
+.op {
+  display: grid;
+  grid-template-columns: 26px 62px minmax(0, 1fr) auto;
+  gap: 10px;
+  align-items: center;
+  width: 100%;
+  text-align: left;
+  border: 0;
+  background: none;
+  padding: 4px 6px;
+  border-radius: 8px;
+  position: relative;
+}
+
+.steps:not(.flat) .op::before {
+  content: "";
+  position: absolute;
+  left: 18.5px;
+  top: 0;
+  bottom: 0;
+  border-left: 1px solid var(--line);
+}
+
+.steps:not(.flat) .op:first-child::before {
+  top: 50%;
+}
+
+.steps:not(.flat) .op:last-of-type::before {
+  bottom: 50%;
+}
+
+.op:hover, .op.picked {
+  background: var(--sunk);
+}
+
+.op.picked {
+  box-shadow: inset 2px 0 0 var(--accent);
+}
+
+.node {
+  width: 26px;
+  height: 26px;
+  border-radius: 8px;
+  display: grid;
+  place-items: center;
+  color: var(--k);
+  background: color-mix(in srgb, var(--k) 16%, var(--surface));
+  position: relative;
+  z-index: 1;
+}
+
+.words {
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.cmdline, .toolline, .errline {
+  font: 12.5px var(--mono);
+}
+
+.cmdline i {
+  font-style: normal;
+  color: var(--k-cmd);
+}
+
+.cmdline b, .toolline b {
+  font-weight: 600;
+}
+
+.toolline b {
+  color: var(--k-tool);
+  margin-right: 8px;
+}
+
+.arg {
+  margin-right: 8px;
+  color: var(--muted);
+}
+
+.arg i {
+  font-style: normal;
+  opacity: .7;
+  margin-right: 4px;
+}
+
+.arg i::after {
+  content: ":";
+}
+
+.prose.note {
+  color: var(--muted);
+  font-style: italic;
+}
+
+.errline {
+  color: var(--bad);
+}
+
+.tail {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 3px;
+  font: 11.5px var(--mono);
+  color: var(--muted);
+  white-space: nowrap;
+}
+
+.tail.bad {
+  color: var(--bad);
+}
+
+.tail.warn {
+  color: var(--warn);
+}
+
+.tail.live {
+  color: var(--live);
+  flex-direction: row;
+  align-items: center;
+  gap: 6px;
+}
+
+.bar {
+  display: block;
+  height: 3px;
+  border-radius: 2px;
+  background: var(--k);
+  opacity: .7;
+}
+
+.tail.bad .bar {
+  background: var(--bad);
+}
+
+.spin {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  border: 2px solid color-mix(in srgb, var(--live) 30%, transparent);
+  border-top-color: var(--live);
+  animation: turn .9s linear infinite;
+}
+
+.op.fresh {
+  animation: enter 1.2s cubic-bezier(.22, 1, .36, 1);
+}
+
+@keyframes enter {
+  from {
+    opacity: 0;
+    transform: translateY(-8px);
+    background: color-mix(in srgb, var(--accent) 30%, transparent);
+  }
+}
+
+.log .ghost, .chat .ghost {
+  margin: 10px 14px;
+}

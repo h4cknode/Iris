@@ -1,0 +1,318 @@
+{
+  "script": "azure-devops.ts",
+  "about": "Azure DevOps, to look only: the code, the pull requests, the work items, the pipelines and the wiki of your organization. Nothing here changes anything there.",
+  "settings": {
+    "AZURE_DEVOPS_URL": {
+      "kind": "text",
+      "about": "your organization's address: https://dev.azure.com/contoso"
+    },
+    "AZURE_DEVOPS_TOKEN": {
+      "kind": "secret",
+      "about": "a personal access token with Read scopes only: Code, Work Items, Build, Release, Test Management, Wiki, Project and Team"
+    },
+    "AZURE_DEVOPS_PROJECT": {
+      "kind": "text",
+      "optional": true,
+      "about": "the project used when a tool is given none"
+    },
+    "AZURE_DEVOPS_TEAM": {
+      "kind": "text",
+      "optional": true,
+      "about": "the team whose sprint is shown; the project's own team when left out"
+    }
+  },
+  "tools": [
+    {
+      "name": "ado_projects",
+      "needs": "read",
+      "looks": true,
+      "about": "List the projects of the organization in Azure DevOps, with the default one and who the connection is signed in as. Start here when no project is known, or to check that the connection works."
+    },
+    {
+      "name": "ado_repos",
+      "needs": "read",
+      "looks": true,
+      "about": "List the repositories of a project in Azure DevOps, each with its default branch. Use it to find the name the other code tools ask for.",
+      "input": {
+        "project": "The project. Empty for the default one."
+      }
+    },
+    {
+      "name": "ado_files",
+      "needs": "read",
+      "looks": true,
+      "about": "List what a folder of a repository in Azure DevOps holds, up to 500 names: folders end with a slash. This is the code as the server has it, which may differ from a checkout in your workspace.",
+      "input": {
+        "project": "The project. Empty for the default one.",
+        "repo": "The repository, by its name.",
+        "path": "The folder, from the repository's top. Empty for the top.",
+        "ref": "A branch by its name, a tag written tags/v1.0, or a commit by its full hash. Empty for the default branch."
+      }
+    },
+    {
+      "name": "ado_file",
+      "needs": "read",
+      "looks": true,
+      "about": "Read a file of a repository in Azure DevOps, at a branch, a tag or a commit, without cloning it. Returns numbered lines, 400 at a time, and a note at the end gives the offset to read on from.",
+      "input": {
+        "project": "The project. Empty for the default one.",
+        "repo": "The repository, by its name.",
+        "path": "The file, from the repository's top.",
+        "ref": "A branch by its name, a tag written tags/v1.0, or a commit by its full hash. Empty for the default branch.",
+        "offset": "First line to return, to read on. Empty for 1."
+      }
+    },
+    {
+      "name": "ado_commits",
+      "needs": "read",
+      "looks": true,
+      "about": "List the commits of a repository in Azure DevOps, newest first: hash, date, author and subject. 30 at a time, with the skip to read on with. Use it for what reached the server; a checkout in your workspace has its own history.",
+      "input": {
+        "project": "The project. Empty for the default one.",
+        "repo": "The repository, by its name.",
+        "ref": "A branch by its name, a tag written tags/v1.0, or a commit by its full hash. Empty for the default branch.",
+        "path": "Only the commits that touched this file or folder. Empty for all.",
+        "author": "Only the commits by this author, by name or email. Empty for anyone.",
+        "since": "Only the commits from this date on, such as 2026-12-01. Empty for no limit.",
+        "skip": "How many commits to pass by first, to read on. Empty for none."
+      }
+    },
+    {
+      "name": "ado_commit",
+      "needs": "read",
+      "looks": true,
+      "about": "See one commit of a repository in Azure DevOps: who made it and when, its parents, its whole message and the files it changed, up to 200 at a time. Name one of those files in path to see what the commit changed in it, as a patch, 400 lines at a time. A merge is compared with its first parent.",
+      "input": {
+        "project": "The project. Empty for the default one.",
+        "repo": "The repository, by its name.",
+        "commit": "The full hash of the commit, 40 characters, as ado_commits gives it.",
+        "path": "A file, to see what the commit changed in it. Empty for the commit and its list of files.",
+        "skip": "How many changed files to pass over, to read on. Empty for none.",
+        "offset": "First line of the patch to return, to read on. Empty for 1."
+      }
+    },
+    {
+      "name": "ado_branches",
+      "needs": "read",
+      "looks": true,
+      "about": "List the branches of a repository in Azure DevOps, up to 100, the one last worked on first: how many commits each is ahead of and behind the default branch, and its last commit with its day and author. Use it to find a branch or to see which ones are stale.",
+      "input": {
+        "project": "The project. Empty for the default one.",
+        "repo": "The repository, by its name.",
+        "name": "Only the branches with this in their name. Empty for all."
+      }
+    },
+    {
+      "name": "ado_code_search",
+      "needs": "read",
+      "looks": true,
+      "about": "Search the code of every repository in Azure DevOps at once: where a name is used, which service calls an address. Returns the files that hold the text, 25 at a time, with the skip to read on with; read a file to see the lines. Only default branches are searched, and only where the organization has Code Search installed.",
+      "input": {
+        "text": "The words or the code to look for. Filters may be added: ext:ts for a file type, file:name for a file name.",
+        "project": "Only this project. Empty for the default one, or for every project when none is set.",
+        "repo": "Only this repository of the project. Empty for all.",
+        "path": "Only under this folder of the repository. Empty for all.",
+        "skip": "How many results to pass by first, to read on. Empty for none."
+      }
+    },
+    {
+      "name": "ado_pull_requests",
+      "needs": "read",
+      "looks": true,
+      "about": "List pull requests in Azure DevOps, up to 50: number, state, repository, branches, title, who opened it and how the reviewers voted. Use it to see what waits for a review, or what was merged.",
+      "input": {
+        "project": "The project. Empty for the default one.",
+        "repo": "Only this repository. Empty for every repository of the project.",
+        "status": "active, completed, abandoned or all. Empty for active.",
+        "whose": "mine: the ones the person opened. to_review: the ones that wait for their review. Empty for everyone's.",
+        "target": "Only the ones into this branch, such as main. Empty for any."
+      }
+    },
+    {
+      "name": "ado_pull_request",
+      "needs": "read",
+      "looks": true,
+      "about": "See one pull request in Azure DevOps whole: title and description, branches, state, whether it can merge, each reviewer's vote, the checks it must pass and how they stand, and the work items it is linked to.",
+      "input": {
+        "project": "The project. Empty for the default one.",
+        "id": "The number of the pull request."
+      }
+    },
+    {
+      "name": "ado_pr_threads",
+      "needs": "read",
+      "looks": true,
+      "about": "Read what was said on a pull request in Azure DevOps, thread by thread: who, when, and the file and line a comment is about. Use it to learn what a review asks for before changing the code.",
+      "input": {
+        "project": "The project. Empty for the default one.",
+        "id": "The number of the pull request.",
+        "which": "open: the threads not yet resolved. all: every thread. Empty for open.",
+        "skip": "How many threads to pass by first, to read on. Empty for none."
+      }
+    },
+    {
+      "name": "ado_pr_changes",
+      "needs": "read",
+      "looks": true,
+      "about": "See what a pull request in Azure DevOps changes. With no path: the files it changes, up to 500, each with how (add, edit, delete, rename). With a path: the differences in that file, as a patch, 400 lines at a time with the offset to read on from.",
+      "input": {
+        "project": "The project. Empty for the default one.",
+        "id": "The number of the pull request.",
+        "path": "One changed file, as the list names it, to see its differences. Empty for the list.",
+        "offset": "First line of the differences to return, to read on. Empty for 1."
+      }
+    },
+    {
+      "name": "ado_work_item",
+      "needs": "read",
+      "looks": true,
+      "about": "Read one work item in Azure DevOps whole: a bug, a task, a story. Gives its state, who has it, its description, acceptance criteria and steps to reproduce, what it is linked to (parent, children, pull requests, commits) and its latest comments. Read it before starting the work it describes.",
+      "input": {
+        "id": "The number of the work item.",
+        "comments": "How many of the latest comments to bring, from 0 to 50. Empty for 5."
+      }
+    },
+    {
+      "name": "ado_work_items",
+      "needs": "read",
+      "looks": true,
+      "about": "Find work items in Azure DevOps, most recently changed first, up to 50: number, type, state, priority, title, who has it and its sprint. Fill the fields that narrow it, or write the whole question in WIQL in query and leave the others empty.",
+      "input": {
+        "project": "The project. Empty for the default one.",
+        "query": "Words to find in the title; or a whole query in WIQL, starting with SELECT. Empty for no words.",
+        "assigned": "me for the person's own, or part of a name. Empty for anyone's.",
+        "state": "open for everything but Closed, Done, Completed and Removed; or one state by its name, such as Active. Empty for any.",
+        "type": "One type by its name, such as Bug, Task or User Story. Empty for any.",
+        "sprint": "current for the team's current sprint, or an iteration path. Empty for any."
+      }
+    },
+    {
+      "name": "ado_work_item_history",
+      "needs": "read",
+      "looks": true,
+      "about": "See how a work item in Azure DevOps changed over time, newest first, 20 changes at a time: who changed which field from what to what, the comments and the links added or removed. Use it for when and why a state, an owner or a sprint changed. Only its first 1000 changes are read.",
+      "input": {
+        "id": "The number of the work item.",
+        "skip": "How many changes to pass over, to read on. Empty for none."
+      }
+    },
+    {
+      "name": "ado_saved_query",
+      "needs": "read",
+      "looks": true,
+      "about": "Run a query that people saved in Azure DevOps and list the work items it finds, up to 50, with the question it asks; or list the saved queries, up to 200. Use it when the person names a query of theirs, such as the team's bug list.",
+      "input": {
+        "project": "The project. Empty for the default one.",
+        "query": "The query by its path, such as Shared Queries/Open bugs, or by its id; a folder lists what it holds. Empty to list the folders and their queries.",
+        "team": "The team a query about the current sprint is asked for. Empty for the one the person set, or the project's own."
+      }
+    },
+    {
+      "name": "ado_sprint",
+      "needs": "read",
+      "looks": true,
+      "about": "See the team's current sprint in Azure DevOps: its dates, how many work items stand in each state, and each person's items with their state. Up to 200 items. Use it for where the team stands today.",
+      "input": {
+        "project": "The project. Empty for the default one.",
+        "team": "The team. Empty for the one the person set, or the project's own."
+      }
+    },
+    {
+      "name": "ado_runs",
+      "needs": "read",
+      "looks": true,
+      "about": "List the latest 20 runs of the pipelines of a project in Azure DevOps, newest first: number, pipeline, how it ended, branch and commit, why it ran and for whom, when and how long. Use it to see whether a build is red.",
+      "input": {
+        "project": "The project. Empty for the default one.",
+        "pipeline": "Only this pipeline, by its name or its number; a * stands for any part of a name. Empty for all.",
+        "branch": "Only the runs of this branch, such as main. Empty for any.",
+        "result": "failed, succeeded, partiallySucceeded, canceled, or running for the ones not ended. Empty for any."
+      }
+    },
+    {
+      "name": "ado_run",
+      "needs": "read",
+      "looks": true,
+      "about": "See one run of a pipeline in Azure DevOps: how it ended, its branch and commit, then its stages and jobs with the steps that did not succeed, their errors and warnings, and the number of each one's log. Use it to find where a run failed.",
+      "input": {
+        "project": "The project. Empty for the default one.",
+        "run": "The number of the run."
+      }
+    },
+    {
+      "name": "ado_run_log",
+      "needs": "read",
+      "looks": true,
+      "about": "Read the log of one step of a run in Azure DevOps, 200 numbered lines at a time. With no line named it gives the end of the log, where a step says why it failed; notes say how to read on and what came before.",
+      "input": {
+        "project": "The project. Empty for the default one.",
+        "run": "The number of the run.",
+        "log": "The number of the log, as the run gives it beside each step.",
+        "from": "First line to return. Empty for the end of the log."
+      }
+    },
+    {
+      "name": "ado_run_tests",
+      "needs": "read",
+      "looks": true,
+      "about": "See how the tests of a run went in Azure DevOps: how many passed in each test run, and the first 20 that failed with their error and where it was raised.",
+      "input": {
+        "project": "The project. Empty for the default one.",
+        "run": "The number of the run."
+      }
+    },
+    {
+      "name": "ado_run_artifacts",
+      "needs": "read",
+      "looks": true,
+      "about": "List what a run of a pipeline published in Azure DevOps, up to 100 artifacts: the name, the kind and the size of each. Their files are not read.",
+      "input": {
+        "project": "The project. Empty for the default one.",
+        "run": "The number of the run."
+      }
+    },
+    {
+      "name": "ado_pipelines",
+      "needs": "read",
+      "looks": true,
+      "about": "List the pipelines of a project in Azure DevOps, up to 200, with their folder: the number of each, how its last run ended, on which branch and when, and whether it is paused or disabled. Use it to find a pipeline's name, or for one look at what is red.",
+      "input": {
+        "project": "The project. Empty for the default one.",
+        "name": "Only the pipelines with this name; a * stands for any part of a name. Empty for all."
+      }
+    },
+    {
+      "name": "ado_releases",
+      "needs": "read",
+      "looks": true,
+      "about": "List the latest 20 classic releases of a project in Azure DevOps, newest first: the number and name of each, its release pipeline, the state of every stage it goes through, who made it and when. Use it to see what reached which environment. A pipeline written in YAML has runs instead, shown by ado_runs.",
+      "input": {
+        "project": "The project. Empty for the default one.",
+        "pipeline": "Only this release pipeline, by its exact name or its number. Empty for all."
+      }
+    },
+    {
+      "name": "ado_wiki_search",
+      "needs": "read",
+      "looks": true,
+      "about": "Search the wiki of Azure DevOps for a text: the pages that hold it, 25 at a time, each as project/wiki and the page's path, with the words around what was found. Read a page with ado_wiki_page.",
+      "input": {
+        "project": "Only this project. Empty for the default one, or for the whole organization when none is set.",
+        "text": "What to look for.",
+        "skip": "How many results to pass over, to read on. Empty for none."
+      }
+    },
+    {
+      "name": "ado_wiki_page",
+      "needs": "read",
+      "looks": true,
+      "about": "Read a page of a wiki in Azure DevOps as its text, in Markdown, with the pages under it, up to 200 names. Returns 400 lines at a time, and a note at the end gives the offset to read on from. Start from the top of the wiki to find your way.",
+      "input": {
+        "project": "The project. Empty for the default one.",
+        "wiki": "The wiki, by its name. Empty for the project's own wiki.",
+        "path": "The page, such as Team/Onboarding. Empty for the top of the wiki.",
+        "offset": "First line to return, to read on. Empty for 1."
+      }
+    }
+  ]
+}

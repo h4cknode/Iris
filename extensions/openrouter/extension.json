@@ -1,0 +1,8 @@
+{
+  "script": "openrouter.ts",
+  "about": "OpenRouter's model catalog. Search by name or filter to free models in /model.",
+  "catalog": true,
+  "settings": {
+    "OPENROUTER_API_KEY": { "kind": "secret", "about": "Your OpenRouter API key from openrouter.ai/keys" }
+  }
+}

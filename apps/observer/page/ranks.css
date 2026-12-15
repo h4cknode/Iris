@@ -1,0 +1,132 @@
+/* The widgets that rank and list. */
+/* Ranked lists, chart, timers */
+.ranks {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.rank {
+  display: grid;
+  grid-template-columns: minmax(0, 1.5fr) minmax(40px, 1fr) auto;
+  gap: 2px 10px;
+  align-items: center;
+  text-align: left;
+  border: 0;
+  background: none;
+  border-radius: 8px;
+  padding: 6px;
+  width: 100%;
+}
+
+.rank:hover {
+  background: var(--sunk);
+}
+
+.rname {
+  font: 12.5px var(--mono);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.rbar {
+  height: 6px;
+  border-radius: 3px;
+  background: var(--sunk);
+  overflow: hidden;
+}
+
+.rank:hover .rbar {
+  background: var(--line);
+}
+
+.rbar i {
+  display: block;
+  height: 100%;
+  border-radius: 3px;
+  background: var(--accent);
+}
+
+.rank.bad .rbar i {
+  background: var(--bad);
+}
+
+.rank.warn .rbar i {
+  background: var(--warn);
+}
+
+.rank b {
+  font: 500 12.5px var(--mono);
+  text-align: right;
+}
+
+.rank small {
+  grid-column: 1 / -1;
+}
+
+.chart {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  height: 100%;
+}
+
+.bars {
+  flex: 1;
+  min-height: 40px;
+  display: flex;
+  align-items: flex-end;
+  gap: 2px;
+  border-bottom: 1px solid var(--line);
+}
+
+.bars i {
+  flex: 1;
+  background: var(--k-note);
+  border-radius: 2px 2px 0 0;
+  opacity: .8;
+}
+
+.bars i:hover {
+  opacity: 1;
+}
+
+.timers {
+  display: flex;
+  flex-direction: column;
+}
+
+.timer {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 2px 10px;
+  padding: 8px 0;
+  border-top: 1px solid var(--line);
+  align-items: baseline;
+}
+
+.timer:first-child {
+  border-top: 0;
+}
+
+.timer b {
+  color: var(--k-timer);
+}
+
+.timer.late b {
+  color: var(--warn);
+}
+
+.timer small {
+  text-align: right;
+}
+
+.ttext {
+  grid-column: 1 / -1;
+  overflow-wrap: anywhere;
+}
+
+.tags {
+  grid-column: 1 / -1;
+}

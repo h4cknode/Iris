@@ -1,0 +1,96 @@
+/* The detail panel that opens beside the board. */
+/* Detail panel and data, by what the data is */
+#detail {
+  position: fixed;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  width: 440px;
+  max-width: 100%;
+  z-index: 8;
+  background: var(--surface);
+  border-left: 1px solid var(--line);
+  box-shadow: -18px 0 50px rgb(0 0 0 / .18);
+  padding: 14px 18px 30px;
+  display: none;
+  flex-direction: column;
+  gap: 14px;
+  overflow-y: auto;
+}
+
+body.with-detail #detail {
+  display: flex;
+}
+
+.dhead {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.kind {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font: 500 11.5px var(--mono);
+  letter-spacing: .06em;
+  text-transform: uppercase;
+  color: var(--k);
+}
+
+.dtitle {
+  font: 400 22px/1.25 var(--display);
+  overflow-wrap: anywhere;
+}
+
+.dtitle .cmdline, .dtitle .toolline, .dtitle .errline {
+  font: 500 14px/1.5 var(--mono);
+  white-space: pre-wrap;
+}
+
+.dtitle .tag {
+  vertical-align: middle;
+}
+
+.facts {
+  display: grid;
+  grid-template-columns: 76px 1fr;
+  gap: 7px 10px;
+  margin: 0;
+  font-size: 13px;
+}
+
+.facts dt {
+  color: var(--muted);
+}
+
+.facts dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+  min-width: 0;
+}
+
+.facts .link {
+  text-align: left;
+}
+
+.tokbar {
+  display: flex;
+  height: 8px;
+  border-radius: 4px;
+  overflow: hidden;
+  background: var(--sunk);
+  margin: 4px 0;
+}
+
+.tokbar .cache {
+  background: var(--line);
+}
+
+.tokbar .in {
+  background: var(--k-tool);
+}
+
+.tokbar .out {
+  background: var(--k-note);
+}

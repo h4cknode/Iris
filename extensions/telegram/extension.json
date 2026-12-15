@@ -1,0 +1,51 @@
+{
+  "script": "telegram.ts",
+  "about": "Telegram: an agent reaches you on your phone through a bot of yours, and hears what you write to it.",
+  "channel": true,
+  "working": true,
+  "suggestionsSetting": "TELEGRAM_SUGGESTIONS",
+  "tools": [
+    {
+      "name": "send_photo",
+      "about": "Send a picture from your workspace to the person's Telegram chat, shown as a picture: a PNG or a JPEG, at most 10 MB. Send what they asked to see, or what they need to see.",
+      "input": {
+        "path": "The picture, as a path in your workspace.",
+        "caption": "A line to go with it, at most 1024 characters. Empty for none."
+      },
+      "needs": "read"
+    },
+    {
+      "name": "send_document",
+      "about": "Send a file from your workspace to the person's Telegram chat, as it is and under its own name: a report, a table, an archive, at most 50 MB. Send what they asked for, or what they need.",
+      "input": {
+        "path": "The file, as a path in your workspace.",
+        "caption": "A line to go with it, at most 1024 characters. Empty for none."
+      },
+      "needs": "read"
+    },
+    {
+      "name": "send_voice",
+      "about": "Send the person a voice message in their Telegram chat: a recording from your workspace, as an OGG file encoded with Opus, at most 50 MB. They hear it as a voice note. Use it when they asked to be answered by voice, or when hearing it is better than reading it.",
+      "input": {
+        "path": "The recording, as a path in your workspace.",
+        "caption": "A line to go with it, at most 1024 characters. Empty for none."
+      },
+      "needs": "read"
+    }
+  ],
+  "settings": {
+    "TELEGRAM_TOKEN": {
+      "kind": "secret",
+      "about": "the bot's token: @BotFather gives it to you in Telegram when you make a bot"
+    },
+    "TELEGRAM_SUGGESTIONS": {
+      "kind": "text",
+      "optional": true,
+      "about": "Follow-up suggestion button after replies: on or off (default off)"
+    },
+    "TELEGRAM_AGENT": {
+      "kind": "agent",
+      "about": "the agent that answers what you write to the bot"
+    }
+  }
+}

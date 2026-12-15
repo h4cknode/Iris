@@ -1,0 +1,17 @@
+name: iris-browseros
+services:
+  iris:
+    build: .
+    image: iris-browseros:local
+    shm_size: 1gb
+    ports:
+      - "127.0.0.1:${IRIS_VIEWER_PORT:-6080}:6080"
+    volumes:
+      - iris-home:/var/lib/iris
+      - browser-profile:/data
+    stop_grace_period: 40s
+    restart: unless-stopped
+
+volumes:
+  iris-home:
+  browser-profile:

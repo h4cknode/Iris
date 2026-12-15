@@ -1,0 +1,470 @@
+import { resultReader } from "./tools/result-preview.ts";
+/**
+ * Iris, assembled. This is the one file that knows every block: it opens the log, builds the
+ * blocks over it and hands an interface the two things it may use. One is a channel to talk
+ * through. The other is a few questions about what exists and what happened.
+ */
+import { mkdirSync } from "node:fs";
+import { join } from "node:path";
+import { ASSISTANT } from "./assistant.ts";
+import { createOutside, createTerminal } from "./channels/index.ts";
+import type { Shown, Terminal } from "./channels/index.ts";
+import { createContext, SYSTEM_TEXT } from "./context/index.ts";
+import { sampleQuota } from "./codex-monitor.ts";
+import { drain } from "./cycle.ts";
+import { createExtensions } from "./extensions/index.ts";
+import { keep } from "./hearth.ts";
+import { host } from "./host.ts";
+import { agentTools, agreed, assigned, createInbox, mailSpecs } from "./inbox/index.ts";
+import { privateSession, proposes, reviewAvailable, unavailable } from "./inbox/index.ts";
+import { openLog } from "./log/index.ts";
+import { contextFor, createLoop } from "./loop/index.ts";
+import { createMemory } from "./memory/index.ts";
+import { createOutbox } from "./outbox/index.ts";
+import { PROFILES, accessFor, createPermissions } from "./permissions/index.ts";
+import { placeAt } from "./place.ts";
+import type { Holder, Minder } from "./place.ts";
+import { createTimers } from "./timers/index.ts";
+import {
+  createTools, DEFAULT_TOOL_ASSIGNMENTS, editedAssignments, isAssigned, toolChoices, validateToolIds, workspaceTools,
+} from "./tools/index.ts";
+import type { AgentDraft, StartupModel, ToolAssignmentChanges, ToolChoice } from "./types.ts";
+import type { Agent, Assignment, Extensions, Host, Log, Memory, Message, Model, Offered } from "./types.ts";
+import type { Loop, Outbox, Profile, RunInput, Timers, Tool, ToolAccess, ToolSpec, Waker } from "./types.ts";
+
+// What an interface needs of the terminal channel, so that it never has to import a block.
+export { macSettings } from "./host.ts";
+export { anthropic, startupDefaults } from "./models/index.ts";
+export { plain } from "./channels/index.ts";
+export type { Shown, Terminal } from "./channels/index.ts";
+export { againWords, timerLine, titleOf } from "./timers/index.ts";
+export { DEFAULT_TOOL_ASSIGNMENTS } from "./tools/index.ts";
+
+type Asked =
+  | "agent"
+  | "agents"
+  | "general"
+  | "sessions"
+  | "startup"
+  | "configureStartup"
+  | "setProfile"
+  | "setContext"
+  | "setModel"
+  | "events"
+  | "run"
+  | "runs"
+  | "close";
+
+/** How to keep the agents awake: until when, where to say what happens, and a mark of the code. */
+export type Kept = { signal: AbortSignal; tell?: (line: string) => void; everyMs?: number; stamp?: string };
+
+/** The thread a terminal is opened on, and where its pieces go. */
+export type Thread = {
+  sessionId: string; show: (piece: Shown) => void; seen?: number; remote?: true;
+  onSuggestion?: (text: string | null) => void;
+};
+
+/** What an interface holds: the agents, what happened to them, and a channel to talk through. */
+export type Iris = Pick<Log, Asked> & {
+  createAgent(input: AgentDraft): Agent;
+  toolChoices(): ToolChoice[];
+  replaceToolAssignments(agentId: string, ids: readonly string[]): Agent;
+  /** Apply only the person's tool edits, including when another terminal has edited other tools. */
+  updateToolAssignments(agentId: string, changes: ToolAssignmentChanges): Agent;
+  /** Every profile an agent can have, from the least it may do to the most. */
+  profiles: readonly Profile[];
+  /**
+   * How long a conversation of this agent may grow, in tokens, before it is summed up: the least
+   * and the most a person may set with the model it works with.
+   */
+  contextOf(agent: Agent): { least: number; most: number };
+  /**
+   * The models an agent can be given: the one Iris was started with, first, then the ones the
+   * extensions bring that can be used now.
+   */
+  models(): Offered[];
+  /** Fetch current model listings from a provider that publishes a catalog. */
+  refreshModels: Extensions["refreshModels"];
+  /** Sign the person in to an extension that asks for it, through whatever the interface shows. */
+  login: Extensions["login"];
+  /** The machine Iris runs on: an interface asks it to open the page of a sign-in. */
+  host: Host;
+  /** The folder this Iris keeps its data in. */
+  home: string;
+  /** The agent's memories, and what its person tells it alone: identity, rules and system text. */
+  memory: Pick<Memory, "folder" | "recall" | "rulesFile" | "instruct" | "identity" | "saveIdentity" |
+    "instructionFile" | "saveInstructionFile">;
+  /** Wake-ups: set one from words such as "in 2h", see what waits and how the past ones went, cancel one. */
+  timers: Pick<Timers, "set" | "edit" | "waiting" | "cancel" | "status" | "list" | "hold" | "runNow" | "agenda"
+    | "history">;
+  /**
+   * Questions still waiting for the person's reply in their conversation, oldest first.
+   */
+  asked: Outbox["asked"];
+  /** A picture an agent showed on a card, a part at a time. */
+  picture: Outbox["picture"];
+  /**
+   * What Iris can do that is not in its code, tools and channels to reach the person: what each
+   * brings, what it still needs, and what it has to say.
+   */
+  extensions: Extensions["installed"];
+  /** Give an extension one of its settings. It reaches its program, and nothing else. */
+  setExtension: Extensions["set"];
+  unsetExtension: Extensions["unset"];
+  logout: Extensions["logout"];
+  /** The tools an agent made for itself, as a person reads them: what each does, and its folder. */
+  made: Extensions["made"];
+  personal: Extensions["personal"];
+  dropPersonal: Extensions["dropPersonal"];
+  /** Definitions and profile access in an ordinary conversation, with no executable handlers. */
+  catalog(agent: Agent): (ToolSpec & { source: string; access: ToolAccess })[];
+  /**
+   * Keep the agents awake until `signal` aborts: fire the timers that are due and wake whoever
+   * has something to do. `tell` is given a line for each thing that happens. Throws when another
+   * process is doing it already.
+   */
+  up(options: Kept): Promise<void>;
+  /** True while some process keeps the agents awake. Without one, no timer fires. */
+  awake(): boolean;
+  /** Who keeps the agents awake: its process, and the mark of the code it runs. Null when nobody. */
+  keeper(): Holder | null;
+  /**
+   * The process that kept the agents awake and stopped saying so, if it is still there. It is
+   * stuck, or its number has passed to another program: whoever acts on it must tell which.
+   */
+  abandoned(): number | null;
+  /**
+   * Ask whoever keeps the agents awake to leave: it interrupts its runs, gives their work back
+   * and ends by itself, within a moment.
+   */
+  dismiss(): void;
+  /**
+   * Who lights the keeper again when it leaves, when a program does: one that what the machine
+   * lets the agents do was granted to. Where there is one, nobody else starts the keeper.
+   */
+  minder(): Minder | null;
+  /** Mind the keeper as this process, under `name`, until `leave`. */
+  mind(name: string): { leave(): void };
+  /** True while the person wants the agents left asleep: a minder then lights nothing. */
+  resting(): boolean;
+  /** Say that the agents are to be left asleep, or that they may be woken again. */
+  rest(on: boolean): void;
+  /**
+   * Tell an agent that something happened: news from a program named `from`, not a line from the
+   * person. It waits in the inbox like anything else, and nobody waits for a reply.
+   */
+  notify(agent: Agent, news: { from: string; text: string }): void;
+  /**
+   * The assistant every home is given once, so that nobody meets an empty screen: made by the first
+   * call in a home that never had it, one with agents of its own too. Null from then on, also after
+   * its person deleted it. Where its name is taken it is numbered, and it works with the model of
+   * the newest agent the home had.
+   */
+  firstAgent(): Agent | null;
+  /** Remove an agent for good: what the log holds about it and what it kept. Its workspace stays. */
+  deleteAgent(agent: Agent): void;
+  /** Remove one conversation of an agent for good. What the agent kept in its memory stays. */
+  deleteConversation(agent: Agent, sessionId: string): void;
+  /**
+   * Open the terminal channel on one thread of one agent. `show` is given each piece to show.
+   * `seen` is the last event the interface has shown of the thread by itself, when it shows its past.
+   */
+  terminal(agent: Agent, thread: Thread): Terminal;
+};
+
+/**
+ * Assemble Iris over the data kept in `home`, which is created when it is missing. `shipped` is
+ * the folder of the extensions Iris comes with: the one beside its code, when left out. `host` is
+ * the machine programs are started on: this one, when left out.
+ */
+export function openIris(options: { home: string; model: Model | ((settings: StartupModel) => Model); shipped?: string; host?: Host }): Iris {
+  const machine = options.host ?? host;
+  // Conversations are private: the folder is the owner's alone.
+  mkdirSync(options.home, { recursive: true, mode: 0o700 });
+  const log = openLog(join(options.home, "iris.db"));
+  const inbox = createInbox(log);
+  const outbox = createOutbox(log);
+  const permissions = createPermissions();
+  const memory = createMemory({ home: options.home, log, system: SYSTEM_TEXT });
+  const timers = createTimers(log, inbox);
+  const shipped = options.shipped ?? join(import.meta.dir, "..", "..", "extensions");
+  const extensions = createExtensions({ home: options.home, shipped, host: machine });
+
+  // Whoever keeps the agents awake holds this place, so that others can tell.
+  const place = placeAt(join(options.home, "up.pid"));
+
+  // Reuse the provider client until a CLI process changes its stored options.
+  let previous: { key: string; model: Model } | undefined;
+  function startupModel(): Model {
+    if (typeof options.model !== "function") return options.model;
+    const settings = log.startup();
+    const key = JSON.stringify(settings);
+    if (previous?.key !== key) previous = { key, model: options.model(settings) };
+    return previous.model;
+  }
+
+  // The model an agent works with: its own, when a person gave it one, or the one Iris was
+  // started with. One that is not there now still answers, by failing with what to do: the run
+  // then fails where the person sees it, instead of the agent never waking.
+  const modelOf = (agent: Agent): Model => {
+    const startup = startupModel();
+    const name = agent.model;
+    if (name === null || name === startup.name) {
+      return startup;
+    }
+    const gone = (): Promise<never> => {
+      const from = extensions.installed().find((each) => name.startsWith(`${each.name}/`));
+      const missing = from?.problem ?? "it brings no such model now";
+      const why = from === undefined ? "no extension brings it" : missing;
+      const how = "Put that right in the extensions, or give the agent another model.";
+      const said = `${agent.name} works with ${name}, which is not there: ${why}. ${how}`;
+      return Promise.reject(new Error(said));
+    };
+    return extensions.models().find((model) => model.name === name) ?? { name, reply: gone };
+  };
+
+  function draftConnectors(agent: Agent): string[] {
+    const assigned = extensions.tools().filter(tool => isAssigned(agent.toolAssignments, tool));
+    const drafts = new Set(assigned.filter(tool => tool.draftAction === "draft")
+      .map(tool => tool.assignment.split("/")[1]!));
+    return [...new Set(assigned.filter(tool => tool.draftAction === "submit" &&
+      tool.input.required.includes("recipient") && tool.input.required.includes("content"))
+      .map(tool => tool.assignment.split("/")[1]!).filter(name => drafts.has(name)))];
+  }
+
+  const outside = createOutside({
+    draftConnectors,
+    extensions, inbox, outbox, log,
+    suggestionModel: (channel, agent) => extensions.suggests(channel) ? modelOf(agent) : undefined,
+  });
+
+  const recall = (agent: Agent): string =>
+    [memory.instructions(agent, agent.workspace), memory.recall(agent)].filter(Boolean).join("\n\n");
+
+  function choices(): ToolChoice[] {
+    return toolChoices(machine.shell, extensions.tools());
+  }
+  function availableToolIds(): string[] {
+    return choices().map(choice => choice.id);
+  }
+  function createAgent(input: AgentDraft): Agent {
+    return log.tx(() => {
+      const ids = [...new Set(input.toolAssignments ?? DEFAULT_TOOL_ASSIGNMENTS)];
+      if (input.toolAssignments !== undefined) validateToolIds(ids, availableToolIds());
+      const agent = log.createAgent({ ...input, toolAssignments: ids });
+      memory.begin(agent);
+      return agent;
+    });
+  }
+
+  function groups<T extends ToolSpec>(agent: Agent, channels: string[], mail: T[], input?: RunInput, privateJob = false) {
+    return {
+      Memory: memory.tools(agent, input),
+      Timers: privateJob ? [] : timers.tools(agent, input),
+      Channels: privateJob ? [] : outbox.tools(channels),
+      Agents: mail,
+      Extensions: privateJob && agent.profile === "ask" ? [] : extensions.tools(),
+    };
+  }
+
+  // The agent and session come from the claimed run, including after a restart.
+  const loop: Loop = async (input) => {
+    const agent = input.agent;
+    const boundary = log.events({ agentId: agent.id, sessionId: input.run.sessionId,
+      kind: "step", type: "draft_scope", limit: 1 })[0];
+    const draftConnector = (boundary?.payload as { connector: string } | undefined)?.connector;
+    const privateJob = privateSession(log, input.run);
+    // A job is worked in the one conversation its worker has, with all that agent has there. Only a
+    // job in a session of its own is held to less: nobody is there to be written to.
+    const task = assigned(log, input.run);
+    const problem = privateJob || task ? unavailable(log, input, permissions.canDelegate) : null;
+    const spoken = input.events.some((event) => event.type === "message" || event.type === "answer");
+    if (problem !== null) {
+      inbox.finishWork(input.run, problem);
+      // What the person wrote beside it is still owed an answer.
+      if (privateJob || !spoken) return;
+    }
+    const job = privateJob ? task?.payload as Assignment | undefined : undefined;
+    const review = job?.review;
+    // Built at each wake: the tools work in the agent's own workspace and memory, within the
+    // profile it has now.
+    const channels = extensions.channels();
+    const mail = agentTools(log, inbox, input, permissions.canDelegate);
+    const extra = Object.values(groups(agent, channels, mail, input, privateJob)).flat();
+    if (!privateJob && !draftConnector) extra.push(resultReader(() => input.history()));
+    // The tools it made are read again at every step: one made during a run is there at the next.
+    // A check made now returns to this conversation. Not to a private job: that one ends.
+    const live = (): Tool[] => extensions.own(agent, privateJob ? undefined : input.run.sessionId);
+    const within = review ? createTools({
+      root: review.root, host: machine, assignments: agent.toolAssignments,
+      review: {
+        available: () => reviewAvailable(review),
+        read: (path) => { input.emit({ kind: "step", type: "review_read", payload: { path } }); },
+      },
+    }) : createTools({ root: agent.workspace, host: machine, extra, live, assignments: agent.toolAssignments,
+      // Only legacy buttons promised a read-only turn. Keep that promise for queued events.
+      informational: input.events.every(e => e.type === "message" && (e.payload as Message).suggested === true),
+      fullAccess: agent.profile === "full-access", draftConnector,
+      sees: modelOf(agent).sees === true });
+    const tools = permissions.guard(agent, within, !!draftConnector);
+    const context = createContext(memory.identity(agent), memory.system(agent));
+    const sample = !privateJob && !draftConnector ? sampleQuota(options.home, input, tools, log) : undefined;
+    const conversation = createLoop({
+      draftConnector,
+      instructions: memory.instructions(agent, review?.root ?? agent.workspace),
+      model: modelOf(agent), tools, context, suggests: extensions.suggests, memory: review ? undefined : memory, outbox, channels, privateJob,
+      job: task !== null && problem === null,
+      proposal: { is: proposes, agreed: (reply, question) => agreed(log, reply, question) },
+    })(input);
+    await Promise.all([conversation, sample]);
+  };
+  const work: Waker = (id, given = {}) => drain(id, { log, inbox, loop }, { signal: given.signal });
+
+  // Have an agent woken. One place sets agents to work: when another process keeps them awake the
+  // work is that one's, and it notices by itself what was just written to the log. All it needs
+  // telling is that a person is asking now, so that an agent which just failed is not left to wait.
+  const wake: Waker = async (agentId, given = {}) => {
+    const keeper = place.holder();
+    if (keeper === null || keeper.pid === process.pid) {
+      return work(agentId, given);
+    }
+    log.askAgain(agentId);
+    return [];
+  };
+
+  return {
+    createAgent,
+    toolChoices: choices,
+    replaceToolAssignments(agentId, ids) {
+      return log.tx(() => {
+        const agent = log.agent(agentId);
+        if (!agent || agent.id !== agentId) throw new Error("This agent was deleted.");
+        const unique = [...new Set(ids)];
+        const available = availableToolIds();
+        validateToolIds(unique.filter(id => !agent.toolAssignments?.includes(id)), available);
+        return log.setToolAssignments(agentId, unique);
+      });
+    },
+    updateToolAssignments(agentId, changes) {
+      return log.tx(() => {
+        const current = log.agent(agentId);
+        if (!current || current.id !== agentId) throw new Error("This agent was deleted.");
+        if (!changes.add.length && !changes.remove.length) return current;
+        const ids = editedAssignments(current.toolAssignments, availableToolIds(), changes);
+        return log.setToolAssignments(agentId, ids);
+      });
+    },
+    agent: log.agent,
+    agents: log.agents,
+    general: log.general,
+    sessions: log.sessions,
+    setProfile: log.setProfile,
+    setContext: log.setContext,
+    setModel: log.setModel,
+    startup: log.startup,
+    configureStartup: log.configureStartup,
+    profiles: PROFILES,
+    contextOf: (agent) => contextFor(modelOf(agent)),
+    models: () => {
+      const { name, window } = startupModel();
+      const brought = extensions.installed().flatMap((each) => (each.problem === null ? each.models : []));
+      return [{ name, about: "the one Iris was started with", window }, ...brought.filter(m => !m.unavailable)];
+    },
+    refreshModels: extensions.refreshModels,
+    login: extensions.login,
+    host: machine,
+    home: options.home,
+    memory: { folder: memory.folder, rulesFile: memory.rulesFile, instruct: memory.instruct, identity: memory.identity,
+      saveIdentity: memory.saveIdentity, instructionFile: memory.instructionFile,
+      saveInstructionFile: memory.saveInstructionFile, recall },
+    timers,
+    asked: outbox.asked,
+    picture: outbox.picture,
+    extensions: extensions.installed,
+    setExtension: (name, key, value) => log.tx(() => extensions.set(name, key, value)),
+    unsetExtension: (name, key) => log.tx(() => extensions.unset(name, key)),
+    logout: extensions.logout,
+    made: extensions.made,
+    personal: extensions.personal,
+    dropPersonal(agent, tool) {
+      const owner = log.agent(agent.id);
+      if (!owner) throw new Error("This agent was deleted.");
+      extensions.dropPersonal(owner, tool);
+    },
+    catalog(agent) {
+      const sources = { Workspace: workspaceTools(machine, modelOf(agent).sees === true),
+        ...groups(agent, extensions.channels(), Object.values(mailSpecs)), Personal: extensions.own(agent) };
+      return Object.entries(sources).flatMap(([source, tools]) => tools
+        .filter(tool => isAssigned(agent.toolAssignments, tool))
+        .map(({ name, description, needs, input }) => ({
+          name, description, needs, input, source, access: accessFor(agent.profile, needs),
+        })));
+    },
+    awake: () => place.holder() !== null,
+    keeper: place.holder,
+    abandoned: place.abandoned,
+    dismiss: place.dismiss,
+    minder: place.minder,
+    mind: place.mind,
+    resting: place.resting,
+    rest: place.rest,
+    async up(given) {
+      const held = place.take(given.stamp ?? "");
+      try {
+        // Until the caller says so, or until another process has taken the place over.
+        const signal = AbortSignal.any([given.signal, held.lost]);
+        const hearth = { log, timers, wake: work, tell: given.tell, outside };
+        await keep(hearth, { everyMs: given.everyMs, signal });
+      } finally {
+        held.leave();
+      }
+    },
+    notify: (agent, news) => outside.news(news.from, { agent: agent.id, text: news.text }),
+    firstAgent() {
+      // In one write: two commands that open a home at the same moment make one assistant, and one
+      // that could not be made is tried again at the next start.
+      return log.tx(() => {
+        if (!log.once("assistant")) {
+          return null;
+        }
+        const others = log.agents();
+        // A name its person has given to an agent stays theirs: the assistant is numbered instead.
+        let name = ASSISTANT.name;
+        for (let n = 2; others.some((agent) => agent.name === name); n += 1) {
+          name = `${ASSISTANT.name}-${n}`;
+        }
+        // A folder of its own inside the home, so that a home is whole wherever it is put.
+        const workspace = join(options.home, "workspaces", name);
+        mkdirSync(workspace, { recursive: true });
+        const made = createAgent({ ...ASSISTANT, name, workspace });
+        // In a home that had agents it works with the model of the newest: the one its person set
+        // up, where the one Iris was started with may never have been.
+        const model = others.at(-1)?.model ?? null;
+        return model === null ? made : log.setModel(made.id, model);
+      });
+    },
+    deleteAgent(agent) {
+      // The log first: it refuses while the agent is at work, and then nothing has been lost.
+      log.tx(() => {
+        inbox.withdraw(agent.id);
+        log.deleteAgent(agent.id);
+      });
+      memory.erase(agent);
+    },
+    deleteConversation(agent, sessionId) {
+      log.tx(() => {
+        inbox.withdraw(agent.id, sessionId);
+        log.deleteSession(agent.id, sessionId);
+      });
+    },
+    events: log.events,
+    run: log.run,
+    runs: log.runs,
+    close: log.close,
+    terminal(agent, thread) {
+      return createTerminal({ agent, inbox, outbox, log, wake, ...thread,
+        draftConnectors: () => draftConnectors(log.agent(agent.id) ?? agent),
+        predictionModel: () => modelOf(log.agent(agent.id) ?? agent) });
+    },
+  };
+}

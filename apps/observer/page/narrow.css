@@ -1,0 +1,55 @@
+/* A narrow window, and a person who asked for less motion. */
+@media (max-width: 1180px) {
+  body.with-detail #board, body.with-detail #filters, body.with-detail #tray {
+    padding-right: 22px;
+  }
+}
+
+@media (max-width: 900px) {
+  #board {
+    grid-template-columns: minmax(0, 1fr);
+    padding: 12px 12px 70px;
+  }
+  #board {
+    grid-auto-rows: auto;
+  }
+  #board .widget {
+    grid-column: 1 / -1 !important;
+    grid-row: auto !important;
+  }
+  .wbody {
+    max-height: 70vh;
+  }
+  .number {
+    min-height: 120px;
+  }
+  .chart {
+    min-height: 150px;
+  }
+  #top, #filters {
+    padding-left: 12px;
+    padding-right: 12px;
+  }
+  #tray {
+    margin: 12px 12px 0;
+  }
+  .runhead {
+    grid-template-columns: 8px 40px minmax(0, 1fr) auto 16px;
+  }
+  .runmeta {
+    display: none;
+  }
+  .op {
+    grid-template-columns: 26px minmax(0, 1fr) auto;
+  }
+  .op .time {
+    display: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  * {
+    animation: none !important;
+    transition: none !important;
+  }
+}

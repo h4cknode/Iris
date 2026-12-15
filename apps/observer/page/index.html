@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<!-- The page loads nothing from anywhere but this server: what the log holds stays on this machine. -->
+<meta http-equiv="Content-Security-Policy"
+  content="default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src 'self' data:">
+<meta name="referrer" content="no-referrer">
+<title>Iris · osservatore</title>
+<link rel="stylesheet" href="/tokens.css">
+<link rel="stylesheet" href="/frame.css">
+<link rel="stylesheet" href="/bar.css">
+<link rel="stylesheet" href="/board.css">
+<link rel="stylesheet" href="/now.css">
+<link rel="stylesheet" href="/rhythm.css">
+<link rel="stylesheet" href="/lists.css">
+<link rel="stylesheet" href="/talk.css">
+<link rel="stylesheet" href="/ranks.css">
+<link rel="stylesheet" href="/detail.css">
+<link rel="stylesheet" href="/data.css">
+<link rel="stylesheet" href="/narrow.css">
+</head>
+<body>
+<header id="top"></header>
+<nav id="filters" aria-label="Filtri"></nav>
+<section id="tray" aria-label="Riquadri da aggiungere" hidden></section>
+<main id="board" aria-label="La tua dashboard"></main>
+<aside id="detail" aria-label="Dettaglio dell'operazione"></aside>
+<script type="module" src="/main.js"></script>
+</body>
+</html>
