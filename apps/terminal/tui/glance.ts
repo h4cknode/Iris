@@ -14,7 +14,7 @@ import type { Seen } from "./status.ts";
 export type Glance = Seen & { named: string | null };
 
 /** What `glanceOf` asks of Iris. */
-type Source = Pick<Iris, "awake" | "events" | "contextOf" | "home">;
+type Source = Pick<Iris, "awake" | "events" | "contextOf" | "sessionMarks">;
 
 /**
  * The glance at one conversation now. `cwd` is the folder the terminal was opened in, as a shell
@@ -37,7 +37,7 @@ export function glanceOf(
     branch: branchOf(cwd, agent.workspace),
     full: fullOf(read, summed, limit),
     up: iris.awake(),
-    named: titleOf(iris, sessionId),
+    named: titleOf(iris, agent.id, sessionId),
   };
   const same = was !== null && was.branch === now.branch && was.full === now.full;
   return same && was.up === now.up && was.named === now.named ? was : now;

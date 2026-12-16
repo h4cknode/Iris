@@ -211,6 +211,12 @@ export type Event = {
   at: string;
 };
 
+/**
+ * What a person added to a conversation to find it again: a title in place of its first line, and
+ * the moment they pinned it. Null for the one they did not give.
+ */
+export type SessionMark = { id: string; title: string | null; pinnedAt: string | null };
+
 /** An event before the log stores it. The log fills in seq, state, attempts and at. */
 export type NewEvent = {
   id?: string;
@@ -316,8 +322,24 @@ export type Log = {
   deleteSession(agentId: string, sessionId: string): void;
   /** Find an agent by id or by name. */
   agent(idOrName: string): Agent | null;
-  /** A page of this agent's conversations, sorted by last activity. */
+  /**
+   * A page of this agent's conversations, sorted by last activity. The title is the one its person
+   * gave it, else its first line. A title or a pin is not activity.
+   */
   sessions(agentId: string, offset: number): { id: string; title: string; lastActivity: string }[];
+  /**
+   * Give a conversation a title in place of its first line, on one line of at most 120 characters,
+   * or take it away with null or an empty one. Gives the title as kept. Throws on a conversation
+   * that has neither an event nor a timer.
+   */
+  nameSession(agentId: string, sessionId: string, title: string | null): string | null;
+  /** Pin a conversation, or take its pin away. Throws on a conversation that is not there. */
+  pinSession(agentId: string, sessionId: string, pinned: boolean): void;
+  /**
+   * The conversations of this agent that bear a title or a pin: the pinned first, the newest pin
+   * first, then the others. With `sessionId`, that one alone, or nothing.
+   */
+  sessionMarks(agentId: string, sessionId?: string): SessionMark[];
   /**
    * The agent's general conversation: the first in which its person wrote to it. What names no
    * conversation of its own joins this one. Null while its person never wrote to it.

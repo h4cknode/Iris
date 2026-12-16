@@ -34,6 +34,7 @@ import type { Loop, Outbox, Profile, RunInput, Timers, Tool, ToolAccess, ToolSpe
 
 // What an interface needs of the terminal channel, so that it never has to import a block.
 export { macSettings } from "./host.ts";
+export { MAX_SESSION_TITLE } from "./log/sessions.ts";
 export { plain } from "./channels/index.ts";
 export type { Shown, Terminal } from "./channels/index.ts";
 export { againWords, timerLine, titleOf } from "./timers/index.ts";
@@ -44,6 +45,9 @@ type Asked =
   | "agents"
   | "general"
   | "sessions"
+  | "nameSession"
+  | "pinSession"
+  | "sessionMarks"
   | "startup"
   | "configureStartup"
   | "setProfile"
@@ -389,6 +393,9 @@ export function openIris(options: {
     agents: log.agents,
     general: log.general,
     sessions: log.sessions,
+    nameSession: log.nameSession,
+    pinSession: log.pinSession,
+    sessionMarks: log.sessionMarks,
     setProfile: log.setProfile,
     setContext: log.setContext,
     setModel: log.setModel,

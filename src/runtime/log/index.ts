@@ -3,8 +3,8 @@
  *
  * One SQLite file in WAL mode, shared by every process that works on the same agents. Writes that
  * must not interleave across processes go through `tx`, which takes the write lock before it reads.
- * This file is agents, events and what a home does once; runs and timers each have a file of their
- * own beside it.
+ * This file is agents, events and what a home does once; runs, timers and the list of an agent's
+ * conversations each have a file of their own beside it.
  */
 import { Database, SQLiteError } from "bun:sqlite";
 import type { Agent, Event, EventChange, EventQuery, Log, NewEvent } from "../types.ts";
@@ -13,6 +13,7 @@ import { runStore } from "./runs.ts";
 import { MIGRATIONS, NEW_CONTEXT, kept, toAgent, toEvent } from "./schema.ts";
 import type { AgentRow, EventRow } from "./schema.ts";
 import { searcher } from "./search.ts";
+import { sessionStore } from "./sessions.ts";
 import { timerStore } from "./timers.ts";
 
 type Tx = <T>(work: () => T) => T;
@@ -139,16 +140,6 @@ export function openLog(path: string): Log {
       });
     },
     agent: findAgent,
-    sessions(agentId, offset) {
-      const sql = `SELECT session_id AS id, MAX(at) AS lastActivity,
-        COALESCE((SELECT substr(json_extract(i.payload, '$.text'), 1, 100) FROM events i
-          WHERE i.agent_id = e.agent_id AND i.session_id = e.session_id AND i.kind = 'in'
-          ORDER BY i.seq LIMIT 1), session_id) AS title
-        FROM events e WHERE agent_id = ? AND session_id IS NOT NULL
-        GROUP BY agent_id, session_id ORDER BY lastActivity DESC, MAX(seq) DESC LIMIT 30 OFFSET ?`;
-      return db.query<{ id: string; title: string; lastActivity: string }, [string, number]>(sql)
-        .all(agentId, offset);
-    },
     general(agentId) {
       const sql = `SELECT session_id AS id FROM events WHERE agent_id = ? AND kind = 'in'
         AND type = 'message' AND session_id IS NOT NULL ORDER BY seq LIMIT 1`;
@@ -301,6 +292,7 @@ export function openLog(path: string): Log {
     },
 
     ...runs,
+    ...sessionStore(db, tx),
     ...timerStore(db, tx),
 
     changed(): boolean {

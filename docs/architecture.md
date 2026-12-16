@@ -159,6 +159,12 @@ The event log is the only persistent store. The inbox holds its incoming pending
   person, and is refused while the agent works.
 - What a house does once, how to create the assistant, the event log reminds him. If you
   dispose of it, it's not done.
+- The name and the pin a person gives a conversation are steps of the log (`title`, `pin`)
+  with no run, written by `log/sessions.ts`. The last one holds. They are outside what the
+  model reads, the summary, the search and the last activity of the conversation, and go
+  with it when it is deleted. A partial index (`events_marks`) finds them without reading
+  the log. Like the index of the search it is outside the schema, made when first needed:
+  an Iris that does not know it opens the same file.
 
 #### When One Agent Messages Another
 

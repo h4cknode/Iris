@@ -2,9 +2,8 @@ import { afterAll, expect, test } from "bun:test";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import type { Agent, Event } from "../../../src/runtime/types.ts";
+import type { Agent, Event, SessionMark } from "../../../src/runtime/types.ts";
 import { glanceOf } from "./glance.ts";
-import { setTitle } from "./session_names.ts";
 
 const root = mkdtempSync(join(tmpdir(), "iris-glance-"));
 afterAll(() => rmSync(root, { recursive: true, force: true }));
@@ -16,8 +15,9 @@ test("a glance reads the branch, how full, whether Iris is up and the title, and
     model: { seq: 4, payload: { usage: { input: 30_000, output: 0, cacheRead: 0, cacheWrite: 0 } } } as Event,
   };
   let up = true;
+  let marks: SessionMark[] = [];
   const iris = {
-    home: root,
+    sessionMarks: () => marks,
     awake: () => up,
     // The model takes less than the agent asks for: the smaller of the two is where it is summed up.
     contextOf: () => ({ least: 20_000, most: 60_000 }),
@@ -27,7 +27,7 @@ test("a glance reads the branch, how full, whether Iris is up and the title, and
   const first = glanceOf(null, iris, agent, "s1", join(root, "elsewhere"));
   expect(first).toEqual({ branch: "main", full: 0.5, up: true, named: null });
   expect(glanceOf(first, iris, agent, "s1", root)).toBe(first);
-  setTitle(iris, "s1", "Invoices");
+  marks = [{ id: "s1", title: "Invoices", pinnedAt: null }];
   up = false;
   steps.summary = { seq: 9 } as Event;
   const renamed = glanceOf(first, iris, agent, "s1", root);

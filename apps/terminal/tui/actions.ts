@@ -106,7 +106,7 @@ export function perform(asked: Asked, means: Means): void {
 // Names this conversation; with no words, takes its name away.
 function rename(means: Means, typed: string): void {
   try {
-    const title = setTitle(means.iris, means.sessionId, typed);
+    const title = setTitle(means.iris, means.agent.id, means.sessionId, typed);
     const said = title === null ? "this conversation has no name now" : `this conversation is now "${title}"`;
     quiet(means, said);
   } catch (error) {

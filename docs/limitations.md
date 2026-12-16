@@ -288,9 +288,9 @@ What does not work yet, or works with a limit, is written here.
 - If you restrict the window, pieces of the rows can remain on the screen before, until
   the next screen. In tmux part of those lines can remain repeated in the terminal
   history.
-- The name and the pin of a conversation are kept in `titles.json` and `pins.json` in the
-  Iris home. Only the full screen reads them: the command line, other devices and the SDK
-  do not know them.
+- The name and the pin of a conversation are in the log, and the SDK reads and sets them.
+  Only the full screen shows them and has keys for them: `iris sessions` lists IDs alone,
+  and other devices do not show them. An agent sees the name with `list_sessions`, not the pin.
 - The branch under the composer is read from `.git/HEAD`. It does not say how far the
   branch is from its remote or whether files have changed.
 - The fullness of a conversation is measured against the length at which it is summed up.

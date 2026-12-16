@@ -54,7 +54,7 @@ export function sessionChoice(iris: Iris, agent: Agent, open: (id: string) => vo
   };
   const optionsOf = (): Option[] => {
     const pinned = order();
-    const titles = titlesOf(iris);
+    const titles = titlesOf(iris, agent.id);
     return sessions.map((s) => sessionOption(s, {
       pinned: pinned.has(s.sessionId), title: titles[s.sessionId], question: pending.get(s.sessionId),
     }));
@@ -68,22 +68,32 @@ export function sessionChoice(iris: Iris, agent: Agent, open: (id: string) => vo
     },
     tab(index) {
       const target = sessions[index];
-      if (target) togglePin(iris, agent.id, target.sessionId);
+      if (target) quietly(() => togglePin(iris, agent.id, target.sessionId));
       const options = optionsOf();
       return { options, at: target ? sessions.indexOf(target) : 0 };
     },
     rename: {
-      start: (index) => titleOf(iris, sessions[index]?.sessionId ?? "") ?? "",
+      start: (index) => titleOf(iris, agent.id, sessions[index]?.sessionId ?? "") ?? "",
       save(index, text) {
         const target = sessions[index];
-        if (target) setTitle(iris, target.sessionId, text);
+        if (target) quietly(() => setTitle(iris, agent.id, target.sessionId, text));
         return { options: optionsOf(), at: index };
       },
     },
   };
 }
 
-/** What the list knows of a conversation besides the log: its pin, its title, what it asks. */
+// A conversation deleted from elsewhere while the list is open takes no mark. The list is read
+// again either way, and shows what holds.
+function quietly(mark: () => void): void {
+  try {
+    mark();
+  } catch {
+    // Nothing to say in a list: the row stays as it was.
+  }
+}
+
+/** What the list knows of a conversation: its pin, its title, what it asks. */
 export type Named = { pinned: boolean; title?: string; question?: string };
 
 /**
