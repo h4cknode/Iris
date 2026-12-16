@@ -140,7 +140,11 @@ export function hostFor(platform: string, has: (program: string) => boolean = on
   };
 }
 
-const plainName = (): string => hostname().split(".")[0] || "computer";
+// A declaration, not a constant: `host` above is made while this file is still being read, and on
+// Windows it takes this function itself rather than calling it later.
+function plainName(): string {
+  return hostname().split(".")[0] || "computer";
+}
 
 function macName(): string {
   return spawnSync("/usr/sbin/scutil", ["--get", "ComputerName"]).stdout?.toString().trim() || plainName();
