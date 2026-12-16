@@ -117,6 +117,8 @@ async function main(args: string[]): Promise<number> {
         return await config.document(iris, command, named(), values.file);
       case "profile":
         return admin.allow(iris, named(), text);
+      case "folder":
+        return admin.folder(iris, named(), text);
       case "context":
         return admin.context(iris, named(), text);
       case "model":

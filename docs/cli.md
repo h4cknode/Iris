@@ -34,6 +34,12 @@ Print the agent configuration as JSON, including its effective model, summarizat
 
 Read or change the permission profile. `ask` requires approval for writes and shell commands, `build` for shell commands, and `full-access` uses the permissions of the Iris process. The profile applies to the tools assigned to the agent.
 
+## folder
+
+`iris folder <agent> [FOLDER]`
+
+Read or change the folder the agent works in: where its tools read and write files and run commands. The folder must already exist. The change counts from the agent's next message, and no file is moved: copy what it needs into the new folder yourself. Its memory, conversations and settings stay as they are.
+
 ## tools
 
 `iris tools <agent> [personal|assigned|available|catalog]`

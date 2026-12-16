@@ -112,6 +112,10 @@ export function openLog(path: string): Log {
       const changed = db.query("UPDATE agents SET model = ? WHERE id = ?").run(model, agentId);
       return updatedAgent(agentId, changed.changes);
     },
+    setWorkspace(agentId: string, workspace: string): Agent {
+      const changed = db.query("UPDATE agents SET workspace = ? WHERE id = ?").run(workspace, agentId);
+      return updatedAgent(agentId, changed.changes);
+    },
     deleteAgent(agentId: string): void {
       tx(() => {
         refuseWhileAlive(runs.openRun(agentId));

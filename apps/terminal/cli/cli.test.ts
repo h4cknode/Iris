@@ -61,6 +61,14 @@ test("tool assignment edits are scoped, atomic, and merge across processes", asy
   await call(["new", "other", "Other"]);
   expect(await call(["agents"])).toContain("scout  ask");
   expect(await call(["profile", "other", "build"])).toContain("build profile");
+  // A folder that is gone is said, and another is given without moving anything.
+  const elsewhere = join(home, "elsewhere");
+  expect(await call(["folder", "other", join(home, "missing")], "", 1)).toContain("not a directory");
+  mkdirSync(elsewhere);
+  expect(await call(["folder", "other", elsewhere])).toContain("Nothing was moved");
+  expect(JSON.parse(await call(["settings", "other"])).workspace).toBe(elsewhere);
+  rmSync(elsewhere, { recursive: true });
+  expect(await call(["folder", "other"])).toContain("That folder is not there");
   await call(["context", "scout", "30k"]);
   expect(JSON.parse(await call(["settings", "scout"])).effectiveContextLimit).toBe(30000);
   expect(await call(["memory", "other"])).toContain("About the person");

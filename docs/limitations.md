@@ -270,6 +270,8 @@ What does not work yet, or works with a limit, is written here.
 
 **Interfaces**
 
+- An agent's folder is changed from the command line only (`iris folder`), not from the full screen or
+  another device, and its files are not moved with it.
 - One question of the agent is free text: there are no choices already ready.
 - From the command line, until an agent waits for an answer, `chat` and `send` continue
   that conversation. In the full screen there is `/new`.

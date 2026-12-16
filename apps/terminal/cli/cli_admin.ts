@@ -76,6 +76,25 @@ export function allow(iris: Iris, agent: Agent, profile?: string): number {
   return 0;
 }
 
+/** Show, or change, the folder an agent works in. Its files stay where they are. */
+export function folder(iris: Iris, agent: Agent, typed?: string): number {
+  if (typed === undefined) {
+    const there = statSync(agent.workspace, { throwIfNoEntry: false })?.isDirectory() === true;
+    const how = `give it another with iris folder ${agent.name} FOLDER`;
+    const note = there ? "" : `. That folder is not there: ${how}`;
+    console.log(`${agent.name} works in ${agent.workspace}${note}`);
+    return 0;
+  }
+  // The same check as a new agent's: the folder is there already, and Iris makes none.
+  const dir = resolve(typed);
+  if (statSync(dir, { throwIfNoEntry: false })?.isDirectory() !== true) {
+    throw new Error(`not a directory: ${dir}`);
+  }
+  const now = iris.setWorkspace(agent.id, dir);
+  console.log(`${now.name} works in ${now.workspace} from its next message. Nothing was moved.`);
+  return 0;
+}
+
 /** Show, or set, how long an agent's conversations may grow before they are summed up. */
 export function context(iris: Iris, agent: Agent, typed?: string): number {
   const { least, most } = iris.contextOf(agent);

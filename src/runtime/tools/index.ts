@@ -3,7 +3,7 @@
  * files (write, edit) and run commands (shell). Every tool declares its reach; this block
  * runs whatever it is asked to, and the permissions block decides who may ask.
  */
-import { realpathSync } from "node:fs";
+import { realpathSync, statSync } from "node:fs";
 import { resolve } from "node:path";
 import type { ToolCall, ToolResult, ToolSchema, Tools } from "../types.ts";
 import { edit, list, read, search, write } from "./files.ts";
@@ -45,6 +45,11 @@ export function createTools(options: {
   /** A private repository review has only the built-in file readers, even if others share its process. */
   review?: { available(): boolean; read(path: string): void };
 }): Tools {
+  // A folder that is gone fails the run with what to do, not with the system's own words.
+  if (statSync(options.root, { throwIfNoEntry: false })?.isDirectory() !== true) {
+    const how = "Give the agent another folder (iris folder), or put this one back.";
+    throw new Error(`The folder this agent works in is not there: ${resolve(options.root)}. ${how}`);
+  }
   // Resolved once: a link that points out of the workspace must not move the boundary later.
   const root = realpathSync(resolve(options.root));
   const selected = (tool: Tool): boolean => {

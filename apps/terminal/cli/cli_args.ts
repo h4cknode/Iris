@@ -30,7 +30,7 @@ export const commands: Readonly<Record<string, Command>> = {
   timer: { min: 3, max: 3, flags: ["title", "session", "request", "source", "until", "replaces"] },
   timers: { min: 1, max: 1, flags: ["session", "cancel", "status", "edit", "when", "text", "title"] },
   sessions: { min: 1, max: 1, flags: ["delete", "yes"] }, log: { min: 1, max: 1, flags: ["since", "session", "ids"] },
-  profile: { min: 1, max: 2 }, context: { min: 1, max: 2 },
+  profile: { min: 1, max: 2 }, context: { min: 1, max: 2 }, folder: { min: 1, max: 2 },
   model: { min: 1, max: 2, flags: ["provider", "free", "search", "all"] }, memory: { min: 1, max: 1 },
   instruct: { min: 2, max: 2 }, identity: { min: 1, max: 1, flags: ["file"] },
   rules: { min: 1, max: 1, flags: ["file"] }, system: { min: 1, max: 1, flags: ["file"] }, workspace: { min: 1, max: 1, flags: ["file"] },

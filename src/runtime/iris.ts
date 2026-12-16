@@ -49,6 +49,7 @@ type Asked =
   | "setProfile"
   | "setContext"
   | "setModel"
+  | "setWorkspace"
   | "events"
   | "run"
   | "runs"
@@ -391,6 +392,7 @@ export function openIris(options: {
     setProfile: log.setProfile,
     setContext: log.setContext,
     setModel: log.setModel,
+    setWorkspace: log.setWorkspace,
     startup: log.startup,
     configureStartup: log.configureStartup,
     defaults: () => {

@@ -302,6 +302,8 @@ export type Log = {
   setContext(agentId: string, tokens: number): Agent;
   /** Change the model an agent works with. Null is the one Iris was started with. */
   setModel(agentId: string, model: string | null): Agent;
+  /** Change the folder an agent works in, from its next wake. Nothing in either folder is moved. */
+  setWorkspace(agentId: string, workspace: string): Agent;
   /**
    * Remove an agent and everything the log holds about it, for good. Throws while one of its runs
    * is alive: stop it first.
