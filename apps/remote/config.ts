@@ -3,13 +3,13 @@
  * the same calls of Iris. Nothing here holds a rule of its own but the shape of what was sent: what
  * a name, a tool, a model or a schedule may be is for Iris to say.
  */
-import { mkdirSync, readdirSync, statSync } from "node:fs";
+import { mkdirSync } from "node:fs";
 import { homedir } from "node:os";
-import { dirname, join, resolve } from "node:path";
+import { join, resolve } from "node:path";
 import { DEFAULT_TOOL_ASSIGNMENTS } from "../../src/runtime/iris.ts";
 import type { Iris } from "../../src/runtime/iris.ts";
 import type { Agent, Profile, Timer } from "../../src/runtime/types.ts";
-import { contextStops } from "../configuration.ts";
+import { contextStops, foldersIn, moveAgent } from "../configuration.ts";
 import { checked } from "../new_agent.ts";
 import { arrivalsOf, arrivalWhole } from "./arrivals.ts";
 import { threadOf } from "./jobs.ts";
@@ -238,7 +238,11 @@ function doing(iris: Iris): Does {
       const workspaces = [...new Set(iris.agents().map((agent) => agent.workspace))];
       return { choices, chosen, workspaces, model: modelsNow() };
     },
-    folders: (given) => foldersIn(textOf(given, "path")),
+    folders: (given) => foldersIn(resolve(homedir(), textOf(given, "path"))),
+    folder(given) {
+      moveAgent(iris, agentOf(given), resolve(homedir(), textOf(given, "path")));
+      return settingsOf(given);
+    },
     create(given) {
       const name = textOf(given, "name").trim();
       const asked = textOf(given, "workspace").trim();
@@ -263,20 +267,6 @@ function doing(iris: Iris): Does {
       return null;
     },
   };
-}
-
-// The folders a person would choose from: the hidden ones are not shown.
-function foldersIn(asked: string): Config["folders"]["got"] {
-  const path = resolve(homedir(), asked);
-  const isFolder = (name: string): boolean =>
-    statSync(join(path, name), { throwIfNoEntry: false })?.isDirectory() === true;
-  const folders = readdirSync(path, { withFileTypes: true })
-    .filter((each) => !each.name.startsWith(".") &&
-      (each.isDirectory() || (each.isSymbolicLink() && isFolder(each.name))))
-    .map((each) => each.name)
-    .sort((one, other) => one.localeCompare(other));
-  const parent = dirname(path);
-  return { path, parent: parent === path ? null : parent, folders };
 }
 
 // A moment picked on a device, as this computer's clock calls it.

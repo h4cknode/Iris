@@ -1,4 +1,6 @@
 /** Data shared by Iris interfaces when displaying settings, models and conversations. */
+import { readdirSync, statSync } from "node:fs";
+import { dirname, join, resolve } from "node:path";
 import type { Iris } from "../src/runtime/iris.ts";
 import type { Agent, Offered, StartupModel } from "../src/runtime/types.ts";
 
@@ -86,4 +88,32 @@ export function validateStartup(options: StartupModel): void {
       throw new Error(label + " must be a whole number of at least " + min + ".");
     }
   }
+}
+
+/** What a folder of the computer holds to choose from: its folders, the hidden ones left out. */
+export type Folders = { path: string; parent: string | null; folders: string[] };
+
+/** The folders in `path`, and the one above it. A link to a folder counts as one. */
+export function foldersIn(path: string): Folders {
+  const isFolder = (name: string): boolean =>
+    statSync(join(path, name), { throwIfNoEntry: false })?.isDirectory() === true;
+  const folders = readdirSync(path, { withFileTypes: true })
+    .filter((each) => !each.name.startsWith(".") &&
+      (each.isDirectory() || (each.isSymbolicLink() && isFolder(each.name))))
+    .map((each) => each.name)
+    .sort((one, other) => one.localeCompare(other));
+  const parent = dirname(path);
+  return { path, parent: parent === path ? null : parent, folders };
+}
+
+/**
+ * Give an agent another folder to work in, one that is there already: Iris makes none, and moves
+ * nothing from the folder it leaves. Every interface changes it through here.
+ */
+export function moveAgent(iris: Iris, agent: Agent, folder: string): Agent {
+  const dir = resolve(folder);
+  if (statSync(dir, { throwIfNoEntry: false })?.isDirectory() !== true) {
+    throw new Error(`not a directory: ${dir}`);
+  }
+  return iris.setWorkspace(agent.id, dir);
 }

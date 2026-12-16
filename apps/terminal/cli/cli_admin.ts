@@ -4,7 +4,7 @@
  * What is asked of a person on the terminal, a value or a sign-in, is in cli_ask.ts, and what is
  * shown of an agent's log in cli_log.ts.
  */
-import { modelCatalog } from "../../configuration.ts";
+import { modelCatalog, moveAgent } from "../../configuration.ts";
 import { statSync } from "node:fs";
 import { resolve } from "node:path";
 import { createInterface } from "node:readline";
@@ -85,12 +85,7 @@ export function folder(iris: Iris, agent: Agent, typed?: string): number {
     console.log(`${agent.name} works in ${agent.workspace}${note}`);
     return 0;
   }
-  // The same check as a new agent's: the folder is there already, and Iris makes none.
-  const dir = resolve(typed);
-  if (statSync(dir, { throwIfNoEntry: false })?.isDirectory() !== true) {
-    throw new Error(`not a directory: ${dir}`);
-  }
-  const now = iris.setWorkspace(agent.id, dir);
+  const now = moveAgent(iris, agent, typed);
   console.log(`${now.name} works in ${now.workspace} from its next message. Nothing was moved.`);
   return 0;
 }

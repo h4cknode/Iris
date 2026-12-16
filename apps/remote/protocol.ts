@@ -150,6 +150,8 @@ export type Config = {
   tools: { given: { agent: string; add: string[]; remove: string[] }; got: Settings };
   model: { given: { agent: string; name: string }; got: Settings };
   context: { given: { agent: string; tokens: number }; got: Settings };
+  /** Work in another folder of the computer, there already, from the next message. Nothing is moved. */
+  folder: { given: { agent: string; path: string }; got: Settings };
   /** The models of one provider, read afresh where it publishes a catalog. */
   models: { given: { provider: string }; got: { models: Offered[]; stale?: string } };
   file: { given: { agent: string; file: FileName }; got: { text: string } };

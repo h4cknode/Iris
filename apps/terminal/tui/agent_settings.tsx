@@ -9,6 +9,7 @@ import { MarkdownEditor } from "./identity.tsx";
 import { Picker, Slider } from "./input.tsx";
 import type { Choice, Slide } from "./keys.ts";
 import { EDGE, Status } from "./layout.tsx";
+import { FolderPicker } from "./folder_picker.tsx";
 import { ModelPicker } from "./model_picker.tsx";
 import { MARK } from "./palette.ts";
 import { counted } from "./status.ts";
@@ -25,9 +26,10 @@ export function AgentSettings({ iris, agent, sessionId, openSession, close }: Pr
   const [bar, setBar] = useState<Slide | null>(null);
   const [editor, setEditor] = useState<{ scope: FileScope; original: string } | null>(null);
   const [tools, editTools] = useState<{ choices: ToolChoice[]; initial: readonly string[] } | null>(null);
-  const [panel, setPanel] = useState<"tools" | "timers" | "models" | null>(null);
+  const [panel, setPanel] = useState<"tools" | "timers" | "models" | "folder" | null>(null);
   const [message, setMessage] = useState("");
   const fresh = iris.agent(agent.id);
+  const folder = (fresh ?? agent).workspace;
   const controls: Controls = {
     iris, agent: fresh ?? agent, sessionId,
     say: items => setMessage(items.flatMap(item => item.kind === "note" ? [item.text] : []).join("\n")),
@@ -83,6 +85,10 @@ export function AgentSettings({ iris, agent, sessionId, openSession, close }: Pr
     setPanel(null);
     if (message) setMessage(message);
   }} />;
+  if (panel === "folder") return <FolderPicker iris={iris} agent={fresh ?? agent} close={message => {
+    setPanel(null);
+    if (message) setMessage(message);
+  }} />;
   if (panel === "tools") return <ToolPanel iris={iris} agent={agent} sessionId={sessionId} close={() => setPanel(null)} />;
   if (panel === "timers") return <TimerPanel iris={iris} agent={agent} sessionId={sessionId} openSession={openSession} close={() => setPanel(null)} />;
   const options = [
@@ -90,11 +96,12 @@ export function AgentSettings({ iris, agent, sessionId, openSession, close }: Pr
     { label: "Assigned tools", detail: fresh?.toolAssignments ? `${fresh.toolAssignments.length} selected`
       : "All available tools", open: openTools },
     { label: "Model", detail: fresh?.model ?? iris.models()[0]?.name ?? "", open: () => setPanel("models") },
+    { label: "Folder", detail: folder, open: () => setPanel("folder") },
     { label: "Context", detail: counted(fresh?.context ?? agent.context) + " tokens", open: () => context(controls, "") },
     { label: "Identity", detail: agent.name + " · identity.md", open: () => edit("identity") },
     { label: "Rules", detail: agent.name + " · rules.md", open: () => edit("rules") },
     { label: "System prompt", detail: agent.name + " · system.md", open: () => edit("system") },
-    { label: "Workspace rules", detail: agent.workspace + "/AGENTS.md", open: () => edit("workspace") },
+    { label: "Workspace rules", detail: folder + "/AGENTS.md", open: () => edit("workspace") },
     { label: "Timers", detail: "Schedules and monitors", open: () => setPanel("timers") },
     { label: "Tool catalog", detail: "Access, calls and personal tools", open: () => setPanel("tools") },
   ];

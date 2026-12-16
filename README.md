@@ -121,6 +121,9 @@ From the command line, use `iris new scout "Review project notes" --tools read,s
 For an existing agent, open **Settings → Assigned tools**. Toggle tools with **Space**, then press **Enter**
 to save or **Esc** to discard your edits. The next run uses the saved selection.
 
+To give an agent another folder to work in, open **Settings → Folder**, go to the folder and choose
+**Work here**, or run `iris folder scout ~/work/other`. Its files are not moved.
+
 Two extensions bring tools that only read, so they run without asking in every profile. Assign the ones an
 agent needs, for example `iris tools scout add extension/git/git_status,extension/git/git_diff`;
 `iris tools scout available` lists every ID.
