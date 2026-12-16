@@ -35,7 +35,8 @@ export function stamp(): string {
   const root = join(import.meta.dir, "..");
   const shipped = join(root, "extensions");
   look(join(root, "src", "runtime"));
-  look(terminal);
+  // The keeper runs the command line, not the TUI: a change to the TUI need not restart it.
+  look(join(terminal, "cli"));
   // The keeper holds the remote server, so that one is as old as the keeper.
   look(join(import.meta.dir, "remote"));
   newest = Math.max(newest, statSync(import.meta.path).mtimeMs);
