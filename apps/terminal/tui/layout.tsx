@@ -16,7 +16,8 @@ import { Box, Text, Transform, useInput, useWindowSize } from "ink";
 import { useState } from "react";
 import { useShortcutHelp } from "./shortcuts.tsx";
 import type { ReactNode } from "react";
-import { ACCENT, CURSOR, MARK } from "./palette.ts";
+import { ACCENT, CURSOR, MARK, TONES } from "./palette.ts";
+import type { Fact } from "./status.ts";
 
 // One space at the start of a row, after the codes that style it, and then text: a row indented on
 // purpose, as the lines of /help are, starts with more than one.
@@ -136,14 +137,40 @@ export function Keys({ hint }: { hint: Hint }) {
   );
 }
 
+/** Facts on one row, a dim dot between them: each plain, dim, or in the colour of its tone. */
+export function Facts({ facts }: { facts: readonly Fact[] }) {
+  return (
+    <Text>
+      {facts.map((fact, index) => (
+        <Text key={index}>
+          {index === 0 ? null : <Text dimColor> · </Text>}
+          <Text dimColor={fact.dim} color={fact.tone === undefined ? undefined : TONES[fact.tone]}>
+            {fact.text}
+          </Text>
+        </Text>
+      ))}
+    </Text>
+  );
+}
+
+/** What a status row is given. */
+export type StatusProps = {
+  hint: Hint;
+  extra?: Hint;
+  /** Keys the row leaves out to stay short: only the list of keys shows them. */
+  more?: Hint;
+  facts?: ReactNode;
+  editing?: boolean;
+  /** Leaves the key to the list of keys off the row: the list still opens with it. */
+  quiet?: boolean;
+};
+
 /** The last row of a screen: its hint from column 3, and `facts` set to the right when there are some. */
-export function Status({ hint, extra = [], facts, editing = false }: {
-  hint: Hint; extra?: Hint; facts?: ReactNode; editing?: boolean;
-}) {
+export function Status({ hint, extra = [], more = [], facts, editing = false, quiet = false }: StatusProps) {
   const { columns, rows } = useWindowSize();
   const { open, setOpen } = useShortcutHelp();
   const [offset, scroll] = useState(0);
-  const all = [...hint, ...extra];
+  const all = [...hint, ...extra, ...more];
   const size = Math.max(1, rows - 5);
   const last = Math.max(0, all.length - size);
   const top = Math.min(last, offset);
@@ -166,11 +193,13 @@ export function Status({ hint, extra = [], facts, editing = false }: {
   const compact = columns < 65;
   const primary = hint.find(([key]) => key.includes("enter") || key === "ctrl-s") ?? hint[0];
   const back = hint.find(([key]) => key === "esc" || key === "q");
-  const brief = [primary, back === primary ? undefined : back, help].filter(pair => pair !== undefined);
+  const shown = [primary, back === primary ? undefined : back, quiet ? undefined : help];
+  const brief = shown.filter(pair => pair !== undefined);
+  const keys = compact ? brief : quiet ? hint : [...hint, help];
   return <Box flexDirection="column">
     {extra.length > 0 && <Box paddingLeft={EDGE}><Keys hint={columns < 48 ? extra.slice(0, 1) : extra} /></Box>}
     <Box paddingLeft={EDGE} paddingRight={MARGIN}>
-      <Box flexGrow={1} flexShrink={1}><Keys hint={compact ? brief : [...hint, help]} /></Box>
+      <Box flexGrow={1} flexShrink={1}><Keys hint={keys} /></Box>
       {facts && columns >= 46 ? <Box flexShrink={0} marginLeft={2}>{facts}</Box> : null}
     </Box>
   </Box>;

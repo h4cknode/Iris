@@ -4,7 +4,8 @@
  * example can call it with a fixed clock.
  */
 import type { Event, ModelReply, Run, ToolResult } from "../../../src/runtime/types.ts";
-import type { Mood } from "./palette.ts";
+import { BRANCH } from "./palette.ts";
+import type { Mood, Tone } from "./palette.ts";
 import { toolLine } from "./tool_line.ts";
 
 /** How an agent is, as its row on the Agents screen says it: a mood for its mark, and a few words. */
@@ -227,4 +228,49 @@ export function clip(text: string, max: number): string {
 // A run that has not ended and whose lease is still alive. One whose lease ran out died.
 function alive(run: Run, now: number): boolean {
   return run.endedAt === null && Date.parse(run.leaseUntil) > now;
+}
+
+/**
+ * How full a conversation is: its length as a share of the length at which it is summed up.
+ * `read` is the step of its newest reply, `summed` that of its newest summary, `limit` that length
+ * in tokens. Null before a first reply, and from a summary until the next reply says how long the
+ * conversation is now.
+ */
+export function fullOf(read: Event | undefined, summed: Event | undefined, limit: number): number | null {
+  const tokens = lengthOf(read);
+  if (read === undefined || tokens <= 0 || limit <= 0) {
+    return null;
+  }
+  return summed !== undefined && summed.seq > read.seq ? null : tokens / limit;
+}
+
+/** One fact at the right of a status row: dim when it only informs, toned when it warns. */
+export type Fact = { text: string; dim?: boolean; tone?: Tone };
+
+/** What the facts under a conversation are worked out from. */
+export type Seen = { branch: string | null; full: number | null; up: boolean };
+
+// A conversation this full is summed up soon, and this full at one of its next replies.
+const NEAR = 0.7;
+const DUE = 0.9;
+
+/**
+ * The facts under a conversation, in the order they are read: the branch of the folder, how full
+ * the conversation is, and that Iris is down, which is said only then. A narrow screen keeps the
+ * last ones. Colour is for what calls for an eye: the rest is plain or dim.
+ */
+export function factsOf(now: Seen, columns: number): Fact[] {
+  const facts: Fact[] = [];
+  if (now.branch !== null && columns >= 70) {
+    facts.push({ text: `${BRANCH} ${clip(now.branch, 28)}` });
+  }
+  if (now.full !== null && columns >= 58) {
+    const text = `${Math.round(now.full * 100)}% ctx`;
+    const tone = now.full > DUE ? "wrong" : now.full > NEAR ? "warning" : undefined;
+    facts.push(tone === undefined ? { text, dim: true } : { text, tone });
+  }
+  if (!now.up) {
+    facts.push({ text: columns < 58 ? "down" : "Iris is down", tone: "warning" });
+  }
+  return facts;
 }

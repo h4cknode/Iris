@@ -65,7 +65,20 @@ export type Choice = {
   options: Option[];
   chosen?: number;
   pick(index: number): void;
+  /**
+   * What tab does to the option at `index`, when it does something. The sessions pin a
+   * conversation with it.
+   */
+  tab?(index: number): Moved;
+  /**
+   * Renaming with ctrl-r, when the options can be renamed: what the line starts with for the
+   * option at `index`, and what saving `text` does.
+   */
+  rename?: { start(index: number): string; save(index: number, text: string): Moved };
 };
+
+/** A choice after one of its options changed: the options again, and where that option now is. */
+export type Moved = { options: Option[]; at: number };
 
 /** What a confirmation says besides its question: a line under it, and a word next to "Yes". */
 export type Wording = { note?: string; detail?: string };

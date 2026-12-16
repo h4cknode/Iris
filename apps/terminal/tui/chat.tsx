@@ -3,7 +3,7 @@
  * ChatFrame hands finished lines to terminal scrollback as the conversation fills the window. Everything about a run
  * arrives through the terminal channel.
  */
-import { Box, Text, useWindowSize } from "ink";
+import { Box, useWindowSize } from "ink";
 import { type ReactElement, useEffect, useReducer, useRef, useState } from "react";
 import type { Shown, Iris } from "../../../src/runtime/iris.ts";
 import type { Agent, Question } from "../../../src/runtime/types.ts";
@@ -11,22 +11,24 @@ import { perform } from "./actions.ts";
 import type { Leave, Panel } from "./actions.ts";
 import { AgentSettings } from "./agent_settings.tsx";
 import { ChatFrame } from "./chat_frame.tsx";
+import { hintOf, moreOf } from "./chat_hint.ts";
 import { askedOf } from "./commands.ts";
 import type { Asked } from "./commands.ts";
 import { chatActions, compass } from "./compass.ts";
 import { messageOf } from "./errors.ts";
+import { glanceOf } from "./glance.ts";
+import type { Glance } from "./glance.ts";
 import { Input, Picker, Slider } from "./input.tsx";
 import { lineOf } from "./keys.ts";
 import type { Choice, Line, Slide } from "./keys.ts";
-import { CHAT_FOOTER_ROWS, EDGE, HEADING_EXTRA } from "./layout.tsx";
-import type { Hint } from "./layout.tsx";
+import { CHAT_FOOTER_ROWS, EDGE, Facts, HEADING_EXTRA } from "./layout.tsx";
 import { ModelPicker } from "./model_picker.tsx";
-import { MOODS } from "./palette.ts";
 import { resumeHistory } from "./resume.ts";
 import { Reply, Spinner } from "./rows.tsx";
 import { useScreenInput, useShortcutHelp } from "./shortcuts.tsx";
-import { workOf } from "./status.ts";
+import { factsOf, workOf } from "./status.ts";
 import type { Work } from "./status.ts";
+import { InstructionPanel } from "./instruction_panel.tsx";
 import { TimerPanel } from "./timer_panel.tsx";
 import { ToolPanel } from "./tool_panel.tsx";
 import { added, headerOf, note, shown, spaced, transcriptOf } from "./transcript.ts";
@@ -39,6 +41,8 @@ export type ChatProps = {
   sessionId: string;
   resumed: boolean;
   home: string;
+  /** The folder the terminal was opened in. */
+  cwd: string;
   /** The lines sent in this TUI session, oldest first. The screen adds the ones sent here. */
   sent: string[];
   leave(to: Leave): void;
@@ -60,8 +64,10 @@ export function Chat(props: ChatProps): ReactElement {
   const [transcript, dispatch] = useReducer(reduce, past.page.items, transcriptOf);
   // The model Iris was started with, which an agent with none of its own works with.
   const [own] = useState(() => iris.models()[0]?.name ?? "");
-  // Whether some process keeps the agents awake, asked once a second as the Agents screen does.
-  const [up, setUp] = useState(() => iris.awake());
+  // The branch, how full the conversation is, whether Iris is up and the title: asked once a second.
+  const glance = (was: Glance | null): Glance =>
+    glanceOf(was, iris, iris.agent(agent.id) ?? agent, sessionId, props.cwd);
+  const [seen, setSeen] = useState(() => glance(null));
   const [line, setLine] = useState<Line>(lineOf(""));
   const [suggestion, setSuggestion] = useState<string | null>(null);
   const completed = useRef<string | null>(null);
@@ -107,11 +113,11 @@ export function Chat(props: ChatProps): ReactElement {
     const looking = setInterval(look, 150);
     // What the agent says in its other conversations turns up here too, a little later.
     const others = setInterval(() => terminal.flush(), 3000);
-    const awake = setInterval(() => setUp(iris.awake()), 1000);
+    const glancing = setInterval(() => setSeen(glance), 1000);
     return () => {
       clearInterval(looking);
       clearInterval(others);
-      clearInterval(awake);
+      clearInterval(glancing);
       // Leaving leaves the agent at work: what it says from now on waits for the next terminal.
       terminal.close();
     };
@@ -148,6 +154,8 @@ export function Chat(props: ChatProps): ReactElement {
     const lent = { say, choose, slide, leave, panel: setPanel };
     // A note's text starts at the edge of the column the conversation is written in.
     perform(asked, { iris, agent: current, sessionId, working: working.current, columns: columns - EDGE, ...lent });
+    // A command may just have named the conversation: the heading says so at once.
+    setSeen(glance);
   };
 
   // `approves` is true for the yes of the choice on screen: a control, not a word to be read.
@@ -245,9 +253,10 @@ export function Chat(props: ChatProps): ReactElement {
       say([note(`Could not change the profile: ${messageOf(error)}`, "failed")]);
     }
   };
-  const heading = { title: fresh.name, aside: ` · ${fresh.profile}`, legend: fresh.model ?? own };
-  const status = (columns < 58 ? "" : "Iris is ") + (up ? "up" : "down");
-  const facts = <Text dimColor={up} color={up ? undefined : MOODS.waiting.color}>{status}</Text>;
+  const aside = ` · ${fresh.profile}${seen.named === null ? "" : ` · ${seen.named}`}`;
+  const heading = { title: fresh.name, aside, legend: fresh.model ?? own };
+  const said = factsOf(seen, columns);
+  const facts = said.length === 0 ? null : <Facts facts={said} />;
   function renderPanel(open: Panel): ReactElement {
     const shared = { iris, agent: fresh, sessionId, close: () => setPanel(null) };
     switch (open) {
@@ -261,6 +270,8 @@ export function Chat(props: ChatProps): ReactElement {
       case "tools":
       case "calls":
         return <ToolPanel {...shared} activity={open === "calls"} />;
+      case "instructions":
+        return <InstructionPanel {...shared} />;
       case "timers":
       case "newTimer":
         return <TimerPanel {...shared} openSession={openSession} create={open === "newTimer"} />;
@@ -303,9 +314,8 @@ export function Chat(props: ChatProps): ReactElement {
         searching={choice?.searchable}
         heading={heading}
         doing={work === null ? null : <Spinner work={work} />}
-        hint={[...(ghost ? [["tab", "use suggestion"]] as const : []), ...hint, ["ctrl-o", "calls"], ...(composing
-          ? [["ctrl-p", "compass"], ["shift-tab", "cycle profile"]] as const : []),
-          ...(props.resumed && composing ? [["pgup/pgdn", "scroll"], ["end", "latest"], ["ctrl-r/s", "recall input"]] as const : [])]}
+        hint={[...(ghost ? [["tab", "use suggestion"]] as const : []), ...hint, ["ctrl-o", "calls"]]}
+        more={composing ? moreOf(work !== null, props.resumed) : []}
         facts={facts}
         placeholder={ghost ?? `${asked ? "Answer" : "Message"} ${agent.name}, or / for commands`}
         onSubmit={submit}
@@ -321,23 +331,4 @@ export function Chat(props: ChatProps): ReactElement {
 
 function reduce(transcript: Transcript, change: Change): Transcript {
   return "piece" in change ? shown(transcript, change.piece) : added(transcript, change.items);
-}
-
-type Moment = { choosing: boolean; sliding: boolean; working: boolean; typing: boolean };
-
-// The status line: the keys that matter at this moment. `elsewhere` is true while the line sent
-// waits behind another conversation of the agent, which is not this screen's to stop.
-function hintOf(now: Moment, elsewhere = false): Hint {
-  if (now.choosing) {
-    return [["↑↓", "choose"], ["enter", "pick"], ["esc", "close"]];
-  }
-  if (now.sliding) {
-    return [["←→", "move"], ["enter", "keep"], ["esc", "close"]];
-  }
-  if (now.working) {
-    const first = elsewhere ? ["", "your line waits its turn"] as const : ["esc", "stop"] as const;
-    return [first, ["/agents", "leave it working"], ["enter", "send more"]];
-  }
-  // The empty line says how to reach the commands: the status line need not say it again.
-  return now.typing ? [["enter", "send"], ["esc", "clear"]] : [["enter", "send"], ["esc", "agents"]];
 }

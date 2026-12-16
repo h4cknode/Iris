@@ -70,7 +70,9 @@ Set `IRIS_VIEWER_PORT` if port 6080 is occupied. Browser logins and model creden
 After building the image, `python3 tests/docker_smoke.py` exercises the packaged CLI, browser interaction,
 memory and profile persistence using a local test page and a scripted model in a separate Compose project.
 
-The chat composer starts at two rows and grows as your message wraps.
+The chat composer starts at two rows and grows as your message wraps. The line under it shows the Git branch
+of the folder you opened Iris in and how full the conversation is, as a percentage of the length at which
+Iris sums it up. `/rename` gives the conversation a name, and `/resume` lists the earlier ones, pinned first.
 
 To use **OpenRouter**, run `bun run iris set openrouter OPENROUTER_API_KEY` and enter your key at the hidden prompt. Open `/model` in a conversation or **Settings → Model**, choose **openrouter**, and type part of a model name. **Tab** toggles **Free only** while keeping your search. Press **Enter** to use the highlighted chat model from the agent’s next run.
 

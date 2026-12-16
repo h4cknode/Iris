@@ -6,13 +6,24 @@ import { messageOf } from "./errors.ts";
 import { LineText, Picker } from "./input.tsx";
 import { confirmation, edited, lineOf, paged, rowsOf, windowOf } from "./keys.ts";
 import { EDGE, Heading, type Hint, Lane, Status } from "./layout.tsx";
+import { CALL_SIGN, CALL_SIGNS } from "./palette.ts";
 import { useScreenInput } from "./shortcuts.tsx";
-import { callsOf, terminalText } from "./tool_activity.ts";
+import { callsOf, gistOf, terminalText, tookOf } from "./tool_activity.ts";
 import { toolLine } from "./tool_line.ts";
 
 type Props = { iris: Iris; agent: Agent; sessionId?: string; activity?: boolean; close(): void };
 type Tab = "Catalog" | "Calls" | "Personal";
-type Row = { key: string; label: string; status: string; group?: string; body(): string; personal?: PersonalTool };
+type Row = {
+  key: string; label: string; status: string; group?: string; body(): string; personal?: PersonalTool;
+  /** A call's: when it was asked, how long it took, and the first line of what came back. */
+  at?: string; took?: string; gist?: string;
+};
+
+// A call's state as one sign, in colour only while it calls for an eye.
+function Sign({ state }: { state: string }): ReactElement {
+  const { sign, color, dim } = CALL_SIGNS[state] ?? CALL_SIGN;
+  return <Text color={color} dimColor={dim}>{sign}</Text>;
+}
 
 const EMPTY: Record<Tab, string> = {
   Catalog: "No tools.", Calls: "No calls in this conversation.", Personal: "No personal tools.",
@@ -75,6 +86,8 @@ export function ToolPanel({ iris, agent, sessionId, activity, close }: Props): R
           }
           setItems(callsOf(events, active).map(row => ({
             key: row.key, label: toolLine(row.call.name, row.call.input), status: row.state,
+            at: new Date(row.at).toTimeString().slice(0, 8),
+            took: tookOf(row.at, row.doneAt), gist: gistOf(row.output),
             body: () => ["Requested   " + new Date(row.at).toLocaleString(), "Run   " + row.runId,
               "Call   " + row.call.id, "", "Input", JSON.stringify(row.call.input, null, 2), "", "Result",
               row.output === undefined ? "No result recorded." : row.output || "(empty)"].join("\n"),
@@ -150,7 +163,16 @@ export function ToolPanel({ iris, agent, sessionId, activity, close }: Props): R
     {detail ? <Box flexDirection="column" paddingLeft={EDGE}>{lines.slice(top, top + capacity).map((r, i) =>
       <Text key={i}>{r.text || " "}</Text>)}</Box> : <>
       {(typing || query.text) && <Box paddingLeft={EDGE}><Text>Filter  </Text><LineText line={query} active={typing} /></Box>}
-      {matched.slice(visible.start, visible.end).map((r, n) => <Lane key={r.key} at={index === visible.start + n}>
+      {matched.slice(visible.start, visible.end).map((r, n) => r.at !== undefined ? (
+        <Lane key={r.key} at={index === visible.start + n}>
+          <Box width={10} flexShrink={0}><Text dimColor>{r.at}</Text></Box>
+          <Box width={2} flexShrink={0}><Sign state={r.status} /></Box>
+          <Box flexShrink={1} flexGrow={0}><Text wrap="truncate-end">{terminalText(r.label)}</Text></Box>
+          {r.gist && columns >= 80 ? <Box flexShrink={2} flexGrow={1} marginLeft={2}>
+            <Text dimColor wrap="truncate-end">→ {r.gist}</Text></Box> : <Box flexGrow={1} />}
+          <Box width={7} flexShrink={0} justifyContent="flex-end"><Text dimColor>{r.took}</Text></Box>
+        </Lane>
+      ) : <Lane key={r.key} at={index === visible.start + n}>
         <Box width={19} flexShrink={0}><Text color={r.status === "failed" ? "red" : undefined}>{r.status}</Text></Box>
         <Text wrap="truncate-end">{terminalText(r.label)}{r.group && <Text dimColor>{" · " + r.group}</Text>}</Text>
       </Lane>)}

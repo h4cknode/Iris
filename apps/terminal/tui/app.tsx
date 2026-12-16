@@ -35,6 +35,11 @@ type View =
   | { screen: "extensions"; from?: string }
   | { screen: "chat"; agentId: string; sessionId: string; resumed: boolean };
 
+// Set only by dev.tsx, under `bun --hot`: what the TUI shows lives on here across a reload, so the
+// new code draws the same screen in place, without a new page.
+type Hot = { view?: View; reader?: boolean; sent?: string[]; reloading?: boolean };
+const hot = (globalThis as { __irisTuiHot?: Hot }).__irisTuiHot;
+
 /** The whole TUI. It ends the Ink app when the person leaves. */
 export function App(props: AppProps) {
   return <ShortcutProvider><Screens {...props} /></ShortcutProvider>;
@@ -44,11 +49,11 @@ function Screens({ iris, cwd, home }: AppProps) {
   const { exit } = useApp();
   const { stdout, write } = useStdout();
   const { rows } = useWindowSize();
-  const inReader = useRef(false);
-  useEffect(() => () => { if (inReader.current) stdout.write(LEAVE_READER); }, [stdout]);
-  const [view, setView] = useState<View>({ screen: "agents" });
+  const inReader = useRef(hot?.reader ?? false);
+  useEffect(() => () => { if (inReader.current && !hot?.reloading) stdout.write(LEAVE_READER); }, [stdout]);
+  const [view, setView] = useState<View>(hot?.view ?? { screen: "agents" });
   // Input history is shared by this TUI's conversations.
-  const sent = useRef<string[]>([]);
+  const sent = useRef<string[]>(hot?.sent ?? []);
   const agent = view.screen === "chat" ? iris.agent(view.agentId) : null;
 
   // Written through Ink, which takes its drawing off the screen first and puts it back after: it
@@ -62,6 +67,9 @@ function Screens({ iris, cwd, home }: AppProps) {
     write(leave + (wiped ? WIPE : turned(rows)) + enter);
     setView(next);
   };
+  useEffect(() => {
+    if (hot) Object.assign(hot, { view, reader: inReader.current, sent: sent.current });
+  }, [view]);
   // A new conversation is a new thread id: the channel starts it at the first line sent.
   const open = (agentId: string, wiped = false): void => {
     show({ screen: "chat", agentId, sessionId: crypto.randomUUID(), resumed: false }, wiped);
@@ -105,6 +113,7 @@ function Screens({ iris, cwd, home }: AppProps) {
       sessionId={view.sessionId}
       resumed={view.resumed}
       home={home}
+      cwd={cwd}
       sent={sent.current}
       leave={leave}
     />

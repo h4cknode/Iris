@@ -4,7 +4,9 @@
  */
 import type { Iris } from "../../../src/runtime/iris.ts";
 import type { Agent, Event, ModelReply, Run, Summary, Timer, ToolResult } from "../../../src/runtime/types.ts";
-import type { Choice } from "./keys.ts";
+import type { Choice, Option } from "./keys.ts";
+import { PIN } from "./palette.ts";
+import { pinsOf, setTitle, titleOf, titlesOf, togglePin } from "./session_names.ts";
 import { clip, counted } from "./status.ts";
 import { terminalText } from "./tool_activity.ts";
 import { textOf } from "./transcript.ts";
@@ -41,19 +43,62 @@ export function sessionChoice(iris: Iris, agent: Agent, open: (id: string) => vo
     }
   }
   const pending = new Map(iris.asked(agent.id).map(q => [q.sessionId, textOf(q.payload)]));
-  sessions.sort((a, b) => Number(pending.has(b.sessionId)) - Number(pending.has(a.sessionId)) ||
-    b.at.localeCompare(a.at));
-  const options = sessions.map(s => {
-    const question = pending.get(s.sessionId);
-    const detail = question === undefined ? s.first : `? ${s.first} · ${question}`;
-    return { label: dated(s.at), detail: terminalText(detail).replace(/\s+/g, " ") };
-  });
+  // Pinned first, the newest pin at the top; then those that wait for an answer; then the newest.
+  const order = (): Set<string> => {
+    const pins = pinsOf(iris, agent.id);
+    const rank = (id: string): number => (pins.includes(id) ? pins.indexOf(id) : Infinity);
+    const asked = (id: string): number => Number(pending.has(id));
+    sessions.sort((a, b) => rank(a.sessionId) - rank(b.sessionId) ||
+      asked(b.sessionId) - asked(a.sessionId) || b.at.localeCompare(a.at));
+    return new Set(pins);
+  };
+  const optionsOf = (): Option[] => {
+    const pinned = order();
+    const titles = titlesOf(iris);
+    return sessions.map((s) => sessionOption(s, {
+      pinned: pinned.has(s.sessionId), title: titles[s.sessionId], question: pending.get(s.sessionId),
+    }));
+  };
   return {
-    title: "Reopen a conversation", searchable: true, options,
+    title: "Reopen a conversation", searchable: true, options: optionsOf(),
+    note: sessions.length ? "tab pin or unpin · ctrl-r rename" : undefined,
     pick(index) {
       const target = sessions[index];
       if (target) open(target.sessionId);
     },
+    tab(index) {
+      const target = sessions[index];
+      if (target) togglePin(iris, agent.id, target.sessionId);
+      const options = optionsOf();
+      return { options, at: target ? sessions.indexOf(target) : 0 };
+    },
+    rename: {
+      start: (index) => titleOf(iris, sessions[index]?.sessionId ?? "") ?? "",
+      save(index, text) {
+        const target = sessions[index];
+        if (target) setTitle(iris, target.sessionId, text);
+        return { options: optionsOf(), at: index };
+      },
+    },
+  };
+}
+
+/** What the list knows of a conversation besides the log: its pin, its title, what it asks. */
+export type Named = { pinned: boolean; title?: string; question?: string };
+
+/**
+ * The row of a conversation in the list: when it began, with the pin before it, then its title or
+ * its first line, and what it waits to have answered. A renamed one is still found by its first
+ * line, and a pinned one by the word.
+ */
+export function sessionOption(session: Conversation, named: Named): Option {
+  const shown = named.title ?? session.first;
+  const detail = named.question === undefined ? shown : `? ${shown} · ${named.question}`;
+  const terms = [named.pinned ? "pinned" : "", named.title === undefined ? "" : session.first];
+  return {
+    label: `${named.pinned ? PIN : " "} ${dated(session.at)}`,
+    detail: terminalText(detail).replace(/\s+/g, " "),
+    terms: terms.join(" ").trim(),
   };
 }
 

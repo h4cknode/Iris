@@ -276,10 +276,12 @@ Enter these in the full-screen chat. Arguments containing spaces can be typed di
 | Command | Arguments | Action |
 | --- | --- | --- |
 | `/new` | | Start a new conversation with this agent. |
-| `/resume` | | Reopen a previous conversation. |
+| `/resume` | | Reopen a previous conversation. In the list, Tab pins one to the top or unpins it, and Ctrl-R renames it. |
+| `/rename` | `[title]` | Name this conversation. Without a title, its name is removed. |
 | `/clear` | | Delete this conversation and start a new one. |
 | `/memory` | | Show the agent’s memory and its location. |
 | `/instruct` | `<text>` | Append a rule to this agent’s rules. |
+| `/instructions` | | Open this agent’s rules as a table, with the workspace AGENTS.md: add, edit or delete a rule. |
 | `/tools` | | Inspect tool access, tool calls and personal tools. |
 | `/profile` | `[name]` | Choose or set a permission profile. |
 | `/model` | `[name]` | Browse models or select one by name. |

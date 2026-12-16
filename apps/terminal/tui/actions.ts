@@ -13,6 +13,7 @@ import { logLines, sessionChoice } from "./history.ts";
 import { confirmation } from "./keys.ts";
 import type { Choice, Slide } from "./keys.ts";
 import { model } from "./models.ts";
+import { setTitle } from "./session_names.ts";
 import { counted, lengthOf } from "./status.ts";
 import { note } from "./transcript.ts";
 import type { Item } from "./transcript.ts";
@@ -30,7 +31,7 @@ export type Leave =
   | { to: "quit" };
 
 /** What a command may use and do, lent by the chat screen. */
-export type Panel = "tools" | "calls" | "timers" | "newTimer" | "settings" | "models";
+export type Panel = "tools" | "calls" | "timers" | "newTimer" | "settings" | "models" | "instructions";
 
 export type Means = {
   panel(screen: Panel): void;
@@ -58,12 +59,16 @@ export function perform(asked: Asked, means: Means): void {
       return means.leave({ to: "new" });
     case "resume":
       return resume(means);
+    case "rename":
+      return rename(means, asked.rest);
     case "clear":
       return clear(means);
     case "memory":
       return plain(means, `${iris.memory.folder(agent)}\n\n${iris.memory.recall(agent)}`);
     case "instruct":
       return instruct(means, asked.rest);
+    case "instructions":
+      return means.panel("instructions");
     case "tools":
       return means.panel("tools");
     case "profile":
@@ -95,6 +100,17 @@ export function perform(asked: Asked, means: Means): void {
       return means.leave({ to: "quit" });
     default:
       return quiet(means, "unknown command. /help lists them.");
+  }
+}
+
+// Names this conversation; with no words, takes its name away.
+function rename(means: Means, typed: string): void {
+  try {
+    const title = setTitle(means.iris, means.sessionId, typed);
+    const said = title === null ? "this conversation has no name now" : `this conversation is now "${title}"`;
+    quiet(means, said);
+  } catch (error) {
+    quiet(means, `could not rename it: ${messageOf(error)}`);
   }
 }
 

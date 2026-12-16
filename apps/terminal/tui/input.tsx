@@ -77,18 +77,48 @@ export function Picker({ choice, onClose, mark = MOODS.asks.mark }: { choice: Ch
   const [cursor, setChosen] = useState<number | null>(null);
   const [query, filter] = useState(lineOf(""));
   const [freeOnly, setFreeOnly] = useState(false);
+  // What tab last gave back, in place of the options the choice came with.
+  const [given, give] = useState<Option[] | null>(null);
+  // The option being renamed and its new name, while ctrl-r is at work.
+  const [naming, setNaming] = useState<{ option: Option; line: Line } | null>(null);
+  const all = given ?? choice.options;
   const needle = query.text.trim().toLowerCase();
   const size = choice.size ?? ROWS;
-  const options = needle || freeOnly ? choice.options.filter(option => {
+  const shown = (list: Option[]): Option[] => needle || freeOnly ? list.filter(option => {
     if (freeOnly && !option.free) return false;
     const words = [option.label, option.detail, option.terms].join(" ").toLowerCase();
     return words.includes(needle);
-  }) : choice.options;
+  }) : list;
+  const options = shown(all);
   const chosen = Math.max(0, Math.min(cursor ?? choice.chosen ?? 0, options.length - 1));
+  const moveTo = (next: { options: Option[]; at: number }): void => {
+    give(next.options);
+    // The cursor stays on the same option, wherever it went.
+    const moved = next.options[next.at];
+    setChosen(Math.max(0, moved ? shown(next.options).indexOf(moved) : 0));
+  };
   useScreenInput((input, key) => {
-    if (key.return) {
+    if (naming && choice.rename) {
+      if (key.escape || (key.ctrl && input === "c")) setNaming(null);
+      else if (key.return) {
+        moveTo(choice.rename.save(all.indexOf(naming.option), naming.line.text.trim()));
+        setNaming(null);
+      } else {
+        const next = key.ctrl && input === "u" ? lineOf("") : edited(naming.line, input, key);
+        if (next) setNaming({ ...naming, line: next });
+      }
+      return;
+    }
+    if (choice.rename && key.ctrl && input === "r") {
       const option = options[chosen];
-      if (option) choice.pick(choice.options.indexOf(option));
+      if (option) setNaming({ option, line: lineOf(choice.rename.start(all.indexOf(option))) });
+    } else if (key.return) {
+      const option = options[chosen];
+      if (option) choice.pick(all.indexOf(option));
+    } else if (choice.tab && key.tab) {
+      const option = options[chosen];
+      if (!option) return;
+      moveTo(choice.tab(all.indexOf(option)));
     } else if (choice.freeFilter && key.tab) {
       setFreeOnly(!freeOnly);
       setChosen(0);
@@ -106,7 +136,9 @@ export function Picker({ choice, onClose, mark = MOODS.asks.mark }: { choice: Ch
       {choice.freeFilter && <Box paddingLeft={EDGE}>
         <Text>Free only {freeOnly ? "● on" : "○ off"}  <Text dimColor>Tab to toggle</Text></Text>
       </Box>}
-      {choice.searchable && <Box paddingLeft={EDGE}><Text>Find  </Text>
+      {naming ? <Box paddingLeft={EDGE}><Text>Title  </Text>
+        <LineText line={naming.line} active placeholder="Empty goes back to its first line" /></Box> :
+        choice.searchable && <Box paddingLeft={EDGE}><Text>Find  </Text>
         <LineText line={query} active placeholder="Type to filter" /></Box>}
       {choice.note === undefined ? null : (
         <Box paddingLeft={EDGE}>
@@ -190,6 +222,8 @@ export type InputProps = {
   doing: ReactNode;
   /** The keys of the moment, for the status line under the line. */
   hint: Hint;
+  /** Keys the status line leaves out: only the list of keys shows them. */
+  more?: Hint;
   /** What the status line says on its right. */
   facts: ReactNode;
   /** What the empty line says. */
@@ -302,7 +336,8 @@ export function Input(props: InputProps) {
       <Box minHeight={CHAT_DRAFT_ROWS} paddingLeft={EDGE} paddingRight={MARGIN}>
         <LineText line={line} active={props.active} placeholder={props.placeholder} />
       </Box>
-      <Status editing={props.active || props.searching} hint={menu === null ? props.hint : MENU_HINT} facts={props.facts} />
+      <Status editing={props.active || props.searching} hint={menu === null ? props.hint : MENU_HINT}
+        more={menu === null ? props.more : undefined} facts={props.facts} quiet={menu === null} />
     </Box>
   );
 }

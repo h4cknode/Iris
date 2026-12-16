@@ -8,6 +8,8 @@ export function terminalText(text: string): string {
 
 export type CallView = {
   key: string; call: ToolCall; runId: string | null; at: string; state: string; output?: string;
+  /** When its result was recorded, for how long it took. */
+  doneAt?: string;
 };
 
 export function callsOf(events: readonly Event[], activeRun?: string): CallView[] {
@@ -56,8 +58,28 @@ export function callsOf(events: readonly Event[], activeRun?: string): CallView[
       if (row) {
         row.state = result.isError ? "failed" : "done";
         row.output = result.output;
+        row.doneAt = e.at;
       }
     }
   }
   return rows.reverse();
+}
+
+/** How long a call took, from when it was asked to when its result was recorded: 80ms, 1.2s, 3m. */
+export function tookOf(from: string, to?: string): string {
+  const ms = to === undefined ? Number.NaN : Date.parse(to) - Date.parse(from);
+  // A call without a result, or with dates that cannot be read, says nothing.
+  if (!(ms >= 0)) {
+    return "";
+  }
+  if (ms < 1000) {
+    return `${ms}ms`;
+  }
+  return ms < 60_000 ? `${(ms / 1000).toFixed(1)}s` : `${Math.round(ms / 60_000)}m`;
+}
+
+/** What came back from a call, in one line: the first line of its result that says something. */
+export function gistOf(output?: string): string {
+  const lines = terminalText(output ?? "").split("\n").map((line) => line.trim());
+  return lines.find((line) => line !== "") ?? "";
 }
