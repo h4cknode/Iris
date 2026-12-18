@@ -11,7 +11,7 @@
  * A new one never fails for lack of room: past twice its budget, a file always shown hands the
  * entry to the topic that holds what does not fit, where a search finds it.
  */
-import { existsSync, mkdirSync, readFileSync, readdirSync, statSync } from "node:fs";
+import { existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, statSync } from "node:fs";
 import { join } from "node:path";
 import type { Entry } from "./entries.ts";
 import { entryFrom, lineOf, shown, today } from "./entries.ts";
@@ -46,8 +46,15 @@ export const moreOf = (core: Core): string => `${core}-more`;
 
 /** The memory kept in `folder`, an agent's own. */
 export function createStores(folder: string) {
-  const fileOf = (about: string): string =>
-    isCore(about) ? join(folder, `${about}.md`) : join(folder, "topics", `${about}.md`);
+  const fileOf = (about: string): string => {
+    if (/[\\/\0]/.test(about)) throw Error("Expected a topic name without a path");
+    const dir = isCore(about) ? folder : join(folder, "topics");
+    const path = join(dir, about + ".md");
+    if ([folder, dir, path].some(p => lstatSync(p, { throwIfNoEntry: false })?.isSymbolicLink())) {
+      throw Error("Memory cannot follow a symbolic link");
+    }
+    return path;
+  };
 
   const read = (about: string): Line[] => {
     if (!existsSync(fileOf(about))) return [];

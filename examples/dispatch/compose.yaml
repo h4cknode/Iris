@@ -1,0 +1,155 @@
+name: iris-dispatch
+x-locked: &locked
+  read_only: true
+  cap_drop: [ALL]
+  security_opt: [no-new-privileges:true]
+  pids_limit: 100
+  mem_limit: 384m
+  cpus: 1
+  tmpfs: ["/tmp:rw,noexec,nosuid,nodev,size=96m"]
+  networks: [store]
+  logging:
+    driver: json-file
+    options: {max-size: 2m, max-file: "2"}
+
+x-app: &app
+  <<: *locked
+  image: iris-dispatch:local
+  depends_on:
+    db: {condition: service_healthy}
+    broker: {condition: service_healthy}
+
+services:
+  db:
+    <<: *locked
+    image: postgres:17-alpine@sha256:84962f84a57fd2e6333de040999ad81cb6497e10bbf428579955fec06c5db325
+    user: "70:70"
+    environment:
+      POSTGRES_DB: store
+      POSTGRES_PASSWORD: ${DB_ADMIN}
+      POSTGRES_INITDB_ARGS: --auth-host=scram-sha-256
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,nodev,size=64m
+      - /var/run/postgresql:rw,nosuid,nodev,uid=70,gid=70
+      - /var/lib/postgresql/data:rw,nosuid,nodev,uid=70,gid=70,size=192m
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "postgres", "-d", "store"]
+      interval: 3s
+      timeout: 3s
+      retries: 25
+
+  broker:
+    <<: *locked
+    image: rabbitmq:4.2-alpine@sha256:260a1a45e055e8481ca5665bc4468e94b094200f6a58f11e3be0839adf702011
+    hostname: broker
+    user: "100:101"
+    mem_limit: 512m
+    pids_limit: 240
+    environment:
+      RABBITMQ_DEFAULT_USER: dispatch
+      RABBITMQ_DEFAULT_PASS: ${BROKER_PASS}
+      RABBITMQ_SERVER_ADDITIONAL_ERL_ARGS: "+S 2:2 +A 4"
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,nodev,size=64m
+      - /var/lib/rabbitmq:rw,nosuid,nodev,uid=100,gid=101,size=128m
+    healthcheck:
+      test: ["CMD-SHELL", "rabbitmq-diagnostics -q check_port_connectivity"]
+      interval: 8s
+      timeout: 12s
+      retries: 18
+
+  setup:
+    <<: *app
+    build: &build
+      context: ../..
+      dockerfile: examples/dispatch/Dockerfile
+    command: ["setup.js"]
+    environment:
+      DB_USER: postgres
+      DB_PASS: ${DB_ADMIN}
+      WORKER_PASS: ${WORKER_PASS}
+      API_PASS: ${API_PASS}
+      IRIS_PASS: ${IRIS_PASS}
+
+  orders:
+    <<: *app
+    command: ["orders.js"]
+    environment:
+      DB_USER: sales
+      DB_PASS: ${API_PASS}
+      BROKER_PASS: ${BROKER_PASS}
+    depends_on:
+      setup: {condition: service_completed_successfully}
+
+  warehouse:
+    <<: *app
+    command: ["warehouse.js"]
+    environment:
+      DB_USER: warehouse
+      DB_PASS: ${WORKER_PASS}
+      BROKER_PASS: ${BROKER_PASS}
+    depends_on:
+      setup: {condition: service_completed_successfully}
+
+  provider:
+    <<: *locked
+    image: iris-dispatch-provider:local
+    build:
+      context: ../..
+      dockerfile: examples/dispatch/Dockerfile
+      target: provider
+    networks: [model, outbound]
+    user: "${AUTH_UID}:${AUTH_GID}"
+    environment:
+      EXTENSION_DIR: /auth
+    volumes:
+      - type: bind
+        source: ${IRIS_HOME:-${HOME}/.iris}/models/claude-code
+        target: /auth
+        read_only: true
+        bind: {create_host_path: false}
+
+  iris:
+    <<: *app
+    image: iris-dispatch-agent:local
+    build: *build
+    command: ["iris.js"]
+    networks: [store, model]
+    environment:
+      DB_USER: triage
+      DB_PASS: ${IRIS_PASS}
+      HOME: /tmp
+      IRIS_HOME: /tmp/iris
+    depends_on:
+      orders: {condition: service_started}
+      warehouse: {condition: service_started}
+      provider: {condition: service_started}
+
+  board:
+    <<: *app
+    image: iris-dispatch-board:local
+    build: *build
+    command: ["viewer.js"]
+    environment:
+      DB_USER: triage
+      DB_PASS: ${IRIS_PASS}
+    depends_on: [iris]
+
+  gateway:
+    <<: *locked
+    image: iris-dispatch-gateway:local
+    build:
+      context: ../..
+      dockerfile: examples/dispatch/Dockerfile
+      target: gateway
+    networks: [store, edge]
+    ports:
+      - "127.0.0.1:4187:4187"
+      - "127.0.0.1:4188:4188"
+    depends_on: [iris, board]
+
+networks:
+  edge: {}
+  store: {internal: true}
+  model: {internal: true}
+  outbound: {}

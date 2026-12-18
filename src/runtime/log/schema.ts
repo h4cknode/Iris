@@ -122,6 +122,7 @@ export const MIGRATIONS: readonly string[] = [
   "ALTER TABLE timers ADD COLUMN paused_at TEXT;",
   // What a timer is called, where somebody named it.
   "ALTER TABLE timers ADD COLUMN title TEXT;",
+  "ALTER TABLE agents ADD COLUMN isolated INTEGER NOT NULL DEFAULT 0 CHECK(isolated IN (0,1));",
 ];
 
 /** A row of `agents`, as SQLite returns it. `profile` is narrowed because a CHECK guards it. */
@@ -133,6 +134,7 @@ export type AgentRow = {
   profile: Reach;
   ask_first: number;
   tool_assignments: string | null;
+  isolated: number;
   context: number;
   model: string | null;
   created_at: string;
@@ -224,6 +226,7 @@ export function toAgent(row: AgentRow): Agent {
     mission: row.mission,
     workspace: row.workspace,
     profile: storedProfile(row),
+    ...(row.isolated === 1 ? { isolation: "session" as const } : {}),
     context: row.context,
     model: row.model,
     toolAssignments: row.tool_assignments === null ? null : JSON.parse(row.tool_assignments),

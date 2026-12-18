@@ -1,0 +1,29 @@
+1
+00:00:00,200 --> 00:00:03,900
+Alice needs 623 shipment records.
+The export fails.
+
+2
+00:00:04,150 --> 00:00:08,800
+The mail server receives two copies.
+Iris recognizes one request.
+
+3
+00:00:09,200 --> 00:00:14,800
+Iris checks the support guide and source code.
+Each CSV can hold up to 500 rows.
+
+4
+00:00:15,100 --> 00:00:20,850
+Keep the sort order fixed. Export rows 1 to 500,
+then 501 to 623. Every ID appears once.
+
+5
+00:00:21,150 --> 00:00:26,850
+Iris sends the steps by email.
+One reply reaches Alice’s inbox.
+
+6
+00:00:27,100 --> 00:00:31,450
+The agent used five tools in 14.1 seconds.
+Iris Observer recorded the run.

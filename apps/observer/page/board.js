@@ -174,16 +174,16 @@ function shell({ id, type }) {
   const setting = h("span", { class: "setting" });
   const el = h("section", { class: `widget w-${type}`, "data-id": id },
     h("header", { class: "whead" },
-      h("button", { class: "grip", title: "Trascina per spostare", "aria-label": "Sposta il riquadro",
+      h("button", { class: "grip", title: "Drag to move", "aria-label": "Move widget",
         onpointerdown: (event) => startDrag(event, id) }, icon("grip")),
       title, setting,
       h("span", { class: "edit" },
-        h("button", { class: "iconbtn", title: "Sposta prima", onclick: () => nudge(id, -1) }, icon("left")),
-        h("button", { class: "iconbtn", title: "Sposta dopo", onclick: () => nudge(id, 1) }, icon("right")),
-        h("button", { class: "iconbtn", title: "Togli il riquadro", onclick: () => remove(id) }, icon("x")))),
+        h("button", { class: "iconbtn", title: "Move earlier", onclick: () => nudge(id, -1) }, icon("left")),
+        h("button", { class: "iconbtn", title: "Move later", onclick: () => nudge(id, 1) }, icon("right")),
+        h("button", { class: "iconbtn", title: "Remove widget", onclick: () => remove(id) }, icon("x")))),
     body,
     h("button", {
-      class: "resize", title: "Trascina per ridimensionare", "aria-label": "Ridimensiona il riquadro",
+      class: "resize", title: "Drag to resize", "aria-label": "Resize widget",
       onpointerdown: (event) => startResize(event, id),
     }, icon("size")));
   return { el, body, title, setting, drawnSetting: "" };
@@ -217,11 +217,11 @@ function drawTray() {
     layout = JSON.parse(undo);
     undo = null;
     save();
-  } }, "Annulla l'ultima modifica");
+  } }, "Undo last change");
   tray.replaceChildren(
-    h("div", { class: "trayhead" }, h("b", {}, "Componi la tua dashboard"),
-      h("small", {}, "Trascina un riquadro dalla lista o dalla sua maniglia, ridimensionalo dall'angolo."),
-      h("span", { class: "grow" }), h("small", {}, "Parti da:"), presets, back),
+    h("div", { class: "trayhead" }, h("b", {}, "Customize your dashboard"),
+      h("small", {}, "Drag a widget by its handle. Drag a corner to resize it."),
+      h("span", { class: "grow" }), h("small", {}, "Start with:"), presets, back),
     h("div", { class: "cards" }, cards));
 }
 
@@ -263,7 +263,7 @@ export function drawBoard(ctx) {
       one.body.replaceChildren(h(
         "p",
         { class: "empty" },
-        h("b", {}, "Questo riquadro non si è potuto disegnare"),
+        h("b", {}, "Unable to display this widget"),
         String(error),
       ));
     }

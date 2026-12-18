@@ -73,6 +73,24 @@ try {
 
 For a keeper embedded in your application, call `up({ signal })`, abort the signal when shutting down and await its promise before closing Iris. `startBackground()` starts the packaged CLI or uses the keeper managed by Iris.app. A keeper in a separate process uses its own provider configuration. To execute an injected model or host, run the keeper in the application that owns it. With an existing keeper, clients submit to that keeper.
 
+## One support agent with separate customer sessions
+
+Create the agent once with `isolation: "session"`. Only a trusted application should call `notifyScoped`. Authenticate the customer and check ticket ownership before routing each message. Use stable IDs from the application database and keep the source name fixed.
+
+```ts
+const desk = iris.agent("support") ?? iris.createAgent({
+  name: "support", mission: "Handle support requests", workspace: process.cwd(),
+  isolation: "session", toolAssignments: ["memory", "send"],
+});
+const event = iris.notifyScoped(desk, {
+  from: "support-inbox", text: "How can I rename a folder?",
+  scope: { customerId: "customer-17", ticketId: "case-24", requestId: "mail-1" },
+});
+console.log(event.id, event.sessionId);
+```
+
+Run the normal keeper with `iris.up`. Reuse the customer and ticket IDs for a follow-up with a new request ID. A repeated request ID in that session returns the existing event. The ordinary chat and unscoped notification paths reject this agent. Here `send` records a local message. Use a [scoped extension](extensions.md#session-scoped-tools) for delivery to a verified recipient. The [support example](../examples/email/README.md) demonstrates this with a mail server.
+
 ## Keyed messages
 
 Pass `{ requestId: "case-418-start" }` as the second argument of `post` or `send`.

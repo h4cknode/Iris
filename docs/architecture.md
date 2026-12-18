@@ -114,7 +114,7 @@ A module is called a block in the code. Here is how the blocks fit together:
 | `sdk/` | Typed application interface for the agent runtime, conversations and keeper | Implemented for Bun |
 | `apps/terminal/cli/` | Command-line interface, event-log display, and background hearth startup | Implemented |
 | `apps/terminal/tui/` | Full-screen interface for agents, conversations, and extensions | Implemented |
-| `apps/observer/` | Local page that shows the log live on a board the person composes; reads only | Implemented; tried on a copy of a real log |
+| `apps/observer/` | Read-only views of the local event log for individual runs and activity across agents | Implemented · [Lens and Board](guide.md#watch-what-the-agents-do) |
 | `apps/remote/` | Server on the local network for an app on another device, started by the keeper when the person turns it on | Implemented; tried on macOS |
 | `apps/macos/` | Mac menu bar app: keeps the hearth running so its macOS permissions apply to Iris | Implemented; manually tested |
 | `extensions/telegram/` | Bundled Telegram channel, outside `src/` | Implemented; tested with a real bot |
@@ -729,7 +729,8 @@ a program of its own and writes its process and port in `observer.pid`. It has t
   `derive.js` works out how each run went and why something failed; each kind of operation has its
   own row (`rows.js`) and each kind of data its own rendering (`render.js`): a tree for JSON, a table
   for a list of alike objects, colours for a diff, marked lines for a program's output, formatted
-  text for a message. `board.js` is the board: widgets from `catalogue.js`, moved by dragging,
+  text for a message. `lens.js` lets a person move between runs and inspect the steps of one run.
+  `board.js` displays widgets from `catalogue.js`, moved by dragging,
   resized from a corner, and kept in the browser.
 
 It sets no agent to work and writes nothing: stopping a run or answering a question stays with the
@@ -809,6 +810,12 @@ delivers it to modules that start programs.
 
 The agent is told in which shell his commands turn. Everything else is identical: log,
 loop, memory, timer, channels and screen.
+
+### Isolated customer sessions
+
+The optional immutable `isolation: "session"` agent setting defaults off for existing agents. The trusted adapter uses [notifyScoped](sdk.md#one-support-agent-with-separate-customer-sessions). Iris hashes the agent ID, source, customer ID and ticket ID into a stable session ID. Admission and execution validate the address. Each request has its own event and runs separately, even if two messages are queued for the same ticket.
+
+History, notes, topics and conversation search stay inside that session. The agent-wide recent replies block is omitted. Identity, instructions and configuration are shared across the agent, so keep customer data out of them. The initial tool list is empty. Explicit assignments may enable memory, local text reports and [scoped extensions](extensions.md#session-scoped-tools). The SDK, operator dashboards and underlying data stores remain privileged across sessions.
 
 ## 7. Current Status
 

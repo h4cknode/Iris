@@ -1,34 +1,26 @@
 /* The log, run by run, with the steps of each run. */
-/* Log, steps, conversation */
 .log {
   margin: 0 -14px;
 }
-
 .day {
-  font: 500 11px/1 var(--mono);
+  font: 600 11px/1 var(--body);
   letter-spacing: .08em;
   text-transform: uppercase;
   color: var(--muted);
-  padding: 10px 14px 6px;
+  padding: 8px 14px;
   background: var(--sunk);
   border-top: 1px solid var(--line);
   position: sticky;
   top: 0;
   z-index: 1;
 }
-
-.log > .day:first-child {
-  border-top: 0;
-}
-
+.log > .day:first-child { border-top: 0; }
 .run {
-  border-top: 1px solid var(--line);
+  border-top: 1px solid color-mix(in srgb, var(--line) 55%, transparent);
 }
-
 .run.open {
   background: color-mix(in srgb, var(--sunk) 55%, transparent);
 }
-
 .runhead {
   display: grid;
   grid-template-columns: 8px 40px minmax(0, 1fr) auto auto 16px;
@@ -38,9 +30,31 @@
   text-align: left;
   border: 0;
   background: none;
-  padding: 7px 14px;
+  padding: 9px 14px;
 }
 
+/* Use one quiet completion mark rather than repeating a badge on every successful row. */
+.s-ok .runhead .pill {
+  position: absolute;
+  clip-path: inset(50%);
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  padding: 0;
+}
+.s-ok .runhead .dot {
+  background: none;
+  border: solid var(--muted);
+  border-width: 0 1.5px 1.5px 0;
+  border-radius: 0;
+  width: 5px;
+  height: 9px;
+  transform: rotate(45deg);
+}
+.run.open .runtitle {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
 .runhead:hover {
   background: var(--sunk);
 }
@@ -83,11 +97,13 @@
   align-items: center;
 }
 
-.runmeta .k-cmd, .runmeta .k-tool {
-  color: var(--k);
+.outcome, .outcome .t-warn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
 }
 
-.runmeta .t-warn {
+.outcome .t-warn {
   color: var(--warn);
 }
 

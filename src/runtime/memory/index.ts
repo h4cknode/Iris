@@ -31,6 +31,11 @@ const SAID_CHARS = 240;
 /** Build the memory block. Each agent's folder is `<home>/agents/<name>/memory`. */
 export function createMemory(options: { home: string; log: Log; system: string }): Memory {
   const folder = (agent: Agent): string => join(options.home, "agents", agent.name, "memory");
+  const storeFolder = (agent: Agent, sessionId?: string): string => {
+    if (!agent.isolation) return folder(agent);
+    if (!sessionId || !/^scope-[a-f0-9]{64}$/.test(sessionId)) throw Error("Missing isolated session");
+    return join(folder(agent), "sessions", sessionId);
+  };
   const fileOf = (agent: Agent, name: string): string => join(folder(agent), `${name}.md`);
   // What the person tells this agent alone is beside its memory, not in it: the agent keeps the
   // memory, and an older Iris kept files named like these there.
@@ -72,10 +77,13 @@ export function createMemory(options: { home: string; log: Log; system: string }
   };
 
   const tools: Memory["tools"] = (agent, input) => {
-    const stores = createStores(folder(agent));
+    const sessionId = agent.isolation ? input?.run.sessionId : undefined;
+    // The catalog only inspects schemas. No handler in it can access a live session.
+    const dir = agent.isolation && !input ? join(folder(agent), "catalog") : storeFolder(agent, sessionId);
+    const stores = createStores(dir);
     const kept = keepTools(stores, originOf(input));
-    const memory = [...kept, recallTool(options.log, agent, stores)];
-    return [...memory.map(tool => ({ ...tool, assignment: "memory" })), ...taskTools(folder(agent))];
+    const memory = [...kept, recallTool(options.log, agent, stores, sessionId)];
+    return [...memory.map(tool => ({ ...tool, assignment: "memory" })), ...taskTools(dir)];
   };
 
   return {
@@ -119,8 +127,10 @@ export function createMemory(options: { home: string; log: Log; system: string }
       });
     },
 
-    recall(agent: Agent): string {
-      const stores = createStores(folder(agent));
+    recall(agent: Agent, sessionId?: string): string {
+      if (agent.isolation && !sessionId) return "";
+      const dir = storeFolder(agent, sessionId);
+      const stores = createStores(dir);
       const section = (core: Core, title: string): string => {
         const entries = stores.current(core);
         const body = entries.map(shown).join("\n") || "(nothing yet)";
@@ -138,12 +148,13 @@ export function createMemory(options: { home: string; log: Log; system: string }
         section("notes", "Your notes about the work"),
         named,
         // Said only when there are some: an agent that tracks no task reads what it always read.
-        tasksShown(folder(agent)),
+        tasksShown(dir),
       ];
       return parts.filter((part) => part !== "").join("\n\n");
     },
 
     said(agent: Agent): Said[] {
+      if (agent.isolation) return [];
       const sent = options.log.events({ agentId: agent.id, kind: "out", last: SAID });
       return sent.map((event) => ({ at: event.at, text: clip(textOf(event.payload), SAID_CHARS) }));
     },

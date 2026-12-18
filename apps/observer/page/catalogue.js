@@ -22,26 +22,37 @@ export function item(type, change = {}) {
 }
 const count = (metric) => item("number", { opt: { metric } });
 
-/** Boards to start from. Picking one replaces the arrangement, and "Annulla" brings it back. */
+/** Boards to start from. Picking one replaces the arrangement, and "Undo" brings it back. */
 export const PRESETS = {
   panoramica: {
-    label: "Panoramica",
+    label: "Overview",
+    make: () => [
+      item("attention"), item("activity"), item("agents"),
+      item("number", { w: 2, opt: { metric: "awake" } }),
+      item("number", { w: 2, opt: { metric: "tokens" } }),
+      item("tools", { h: 2 }), item("rhythm"),
+      item("problems", { w: 6, h: 3 }), item("commands", { h: 3 }),
+    ],
+  },
+  analytics: {
+    label: "Analytics",
     make: () => [
       item("attention"), count("runs"), count("cmds"), count("awake"), count("tokens"), item("rhythm"),
       item("activity"), item("problems", { h: 3 }), item("tools", { h: 3 }),
     ],
   },
   problemi: {
-    label: "Problemi",
+    label: "Issues",
     make: () => [
       item("attention"), count("fails"), count("success"), item("problems", { w: 6, h: 2 }),
       item("activity", { w: 8 }), item("sources", { h: 3 }), item("tools", { h: 3 }),
     ],
   },
   conversazione: {
-    label: "Conversazione",
+    label: "Conversation",
     make: () => [
-      item("conversation", { w: 7, h: 8 }), item("attention", { w: 5, h: 3 }), item("timers", { w: 5, h: 5 }),
+      item("conversation", { w: 7, h: 8 }), item("attention", { w: 5, h: 3 }),
+      item("timers", { w: 5, h: 5 }),
       item("commands", { w: 12 }),
     ],
   },

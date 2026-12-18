@@ -1,0 +1,34 @@
+1
+00:00:00,200 --> 00:00:05,300
+An email wakes Iris. A customer sees
+two €89 payments for one order.
+
+2
+00:00:05,600 --> 00:00:11,800
+Iris checks both records. One is a charge.
+The other is a temporary hold.
+
+3
+00:00:12,100 --> 00:00:17,300
+The store needs two completed payments
+to confirm a duplicate. It finds only one.
+
+4
+00:00:17,600 --> 00:00:23,300
+Iris finds a closed case for this order
+and the same concern. It’s CS-817.
+
+5
+00:00:23,600 --> 00:00:28,800
+Iris drafts a reply explaining what to do
+if the hold lasts over five business days.
+
+6
+00:00:29,100 --> 00:00:35,300
+Iris requests that the case be reopened.
+The local system confirms the change.
+
+7
+00:00:35,600 --> 00:00:40,800
+The draft is ready for review.
+No refund was issued or email sent.

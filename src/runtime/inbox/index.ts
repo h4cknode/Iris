@@ -4,6 +4,8 @@
  */
 import type { AgentLetter, Batch, Event, IncomingEvent, Inbox, Log, Run } from "../types.ts";
 import { assigned, deliveredIn, finishWork, report } from "./letters.ts";
+import { verifyScope } from "./scope.ts";
+export { scopedNews, runScope } from "./scope.ts";
 import { recordMail } from "./mail.ts";
 export { agentTools, mailSpecs, unavailable } from "./agents.ts";
 export { proposes } from "./mail.ts";
@@ -41,6 +43,8 @@ export function createInbox(log: Log): Inbox {
   return {
     add(input: IncomingEvent): Event {
       return log.tx(() => {
+        const agent = log.agent(input.agentId);
+        if (agent?.isolation) verifyScope(agent, input);
         const answer = input.replyTo && log.event(input.replyTo);
         const monitorId = input.monitorId ?? (answer && answer.agentId === input.agentId &&
           (input.payload as { approves?: boolean } | null)?.approves ? answer.monitorId : undefined);
@@ -90,7 +94,7 @@ export function createInbox(log: Log): Inbox {
       // Tried before, it may be the poison: alone, it cannot fail its neighbours again.
       const where = { agentId, kind: "in", state: "pending" } as const;
       let events = [oldest];
-      if (oldest.attempts === 0 && !oldest.monitorId) {
+      if (oldest.attempts === 0 && !oldest.monitorId && !log.agent(agentId)?.isolation) {
         if (oldest.type === "agent" && target !== null) {
           // One reply can address several results only when they came through the same channel.
           const via = (oldest.payload as AgentLetter).via;

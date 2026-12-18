@@ -6,3 +6,7 @@ dist/
 .DS_Store
 .env
 .env.*
+
+# Machine-local editor settings and private support sandbox
+/.vscode/
+/examples/support/

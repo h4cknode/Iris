@@ -1,0 +1,238 @@
+1
+00:00:00,083 --> 00:00:03,375
+Seven Iris agents work
+on one customer request.
+
+2
+00:00:03,375 --> 00:00:06,000
+Only a human can approve the release.
+
+3
+00:00:06,500 --> 00:00:09,000
+This run starts with Alice’s email.
+
+4
+00:00:09,000 --> 00:00:12,292
+She needs one CSV for 2,000 shipments.
+
+5
+00:00:12,292 --> 00:00:14,333
+Relay stops at 500.
+
+6
+00:00:14,667 --> 00:00:18,333
+We’re replaying a real Docker
+run with synthetic shipments.
+
+7
+00:00:18,333 --> 00:00:21,833
+Observer records each
+agent’s tools and decisions.
+
+8
+00:00:22,167 --> 00:00:26,125
+Support tries 500 rows, then 501.
+
+9
+00:00:26,125 --> 00:00:28,583
+One extra shipment breaks the export.
+
+10
+00:00:29,000 --> 00:00:33,958
+Support opens DM-101 and tells
+Alice why her export stopped.
+
+11
+00:00:34,667 --> 00:00:36,875
+The analyst finds a second limit.
+
+12
+00:00:36,875 --> 00:00:39,167
+Even if the app allowed a larger file,
+
+13
+00:00:39,167 --> 00:00:41,667
+the ERP query would still fail.
+
+14
+00:00:42,042 --> 00:00:43,417
+Here the team stalls.
+
+15
+00:00:43,417 --> 00:00:46,958
+The analyst blocks the ticket
+because the bug still exists.
+
+16
+00:00:47,458 --> 00:00:49,750
+An operator clarifies the handoff.
+
+17
+00:00:49,750 --> 00:00:52,667
+Is there enough evidence
+to start development?
+
+18
+00:00:52,667 --> 00:00:56,208
+The analyst repeats the test
+and passes the ticket on.
+
+19
+00:00:56,583 --> 00:01:00,167
+The developer keeps each
+lookup within the ERP limit.
+
+20
+00:01:00,167 --> 00:01:02,958
+Four calls now produce one CSV.
+
+21
+00:01:03,375 --> 00:01:07,000
+The first test run fails before
+it even reaches the bug.
+
+22
+00:01:07,000 --> 00:01:10,875
+The developer fixes a broken
+import and runs it again.
+
+23
+00:01:11,208 --> 00:01:13,000
+The reviewer flags a risk.
+
+24
+00:01:13,000 --> 00:01:17,625
+With a slow ERP, five sequential
+calls could take twenty seconds.
+
+25
+00:01:18,125 --> 00:01:21,458
+QA reruns the same eight
+tests on both versions.
+
+26
+00:01:21,458 --> 00:01:23,333
+Five fail on the original.
+
+27
+00:01:23,333 --> 00:01:25,583
+All eight pass on the candidate.
+
+28
+00:01:26,042 --> 00:01:28,583
+DevOps deploys that build to staging.
+
+29
+00:01:28,583 --> 00:01:29,833
+Ten checks pass.
+
+30
+00:01:29,833 --> 00:01:32,667
+Production still runs the original version.
+
+31
+00:01:33,042 --> 00:01:36,167
+The performance agent sends
+four requests together.
+
+32
+00:01:36,167 --> 00:01:37,542
+Every row matches.
+
+33
+00:01:37,542 --> 00:01:40,833
+This small test can’t
+predict production capacity.
+
+34
+00:01:41,375 --> 00:01:43,583
+Back in Alice’s original session,
+
+35
+00:01:43,583 --> 00:01:46,875
+support checks all 2,000
+shipments on staging.
+
+36
+00:01:46,875 --> 00:01:48,542
+The ticket stays open.
+
+37
+00:01:49,083 --> 00:01:51,625
+Now the release owner can try the export,
+
+38
+00:01:51,625 --> 00:01:54,917
+inspect the code and read
+each agent’s findings.
+
+39
+00:01:55,750 --> 00:01:58,083
+The team waits nearly eleven minutes.
+
+40
+00:01:58,083 --> 00:02:00,708
+Then the owner approves this exact build.
+
+41
+00:02:01,500 --> 00:02:05,375
+The release service promotes it to
+the production simulator in Docker.
+
+42
+00:02:05,375 --> 00:02:07,042
+Ten live checks pass.
+
+43
+00:02:07,417 --> 00:02:10,333
+Support tests production independently.
+
+44
+00:02:10,333 --> 00:02:15,125
+The same build returns
+all 2,000 rows in order.
+
+45
+00:02:15,125 --> 00:02:17,292
+Even the old failure at 501 is gone.
+
+46
+00:02:17,917 --> 00:02:22,042
+Only then does support close the
+ticket and send the resolution.
+
+47
+00:02:22,667 --> 00:02:25,167
+Here’s the message in Alice’s inbox.
+
+48
+00:02:25,167 --> 00:02:28,542
+She can now download the
+entire pickup in one file.
+
+49
+00:02:30,042 --> 00:02:33,292
+Observer recorded ten
+runs across seven agents.
+
+50
+00:02:33,292 --> 00:02:37,417
+The lab’s usage report shows
+eighteen model calls for support.
+
+51
+00:02:38,083 --> 00:02:40,792
+The full case used 57 model calls
+
+52
+00:02:40,792 --> 00:02:45,125
+and 22,247 output tokens.
+
+53
+00:02:45,625 --> 00:02:47,792
+From approval to Alice’s reply,
+
+54
+00:02:47,792 --> 00:02:49,667
+just over nineteen seconds.
+

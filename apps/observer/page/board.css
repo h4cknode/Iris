@@ -21,23 +21,25 @@ body.with-detail #board, body.with-detail #filters, body.with-detail #tray {
   min-height: 0;
   background: var(--surface);
   border: 1px solid var(--line);
-  border-radius: 16px;
-  box-shadow: var(--shadow);
+  border-radius: 10px;
+  box-shadow: 0 1px 2px rgb(0 0 0 / .04);
 }
 
 .whead {
   display: flex;
   align-items: center;
   gap: 6px;
-  padding: 8px 10px 4px 6px;
-  min-height: 36px;
+  padding: 0 14px;
+  min-height: 44px;
+  border-bottom: 1px solid var(--line);
+  margin-bottom: 10px;
 }
 
 .whead h3 {
   margin: 0;
-  font: 600 12.5px/1 var(--body);
-  letter-spacing: .02em;
-  color: var(--muted);
+  letter-spacing: -.015em;
+  font: 600 15px/1.2 var(--body);
+  color: var(--ink);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -45,9 +47,11 @@ body.with-detail #board, body.with-detail #filters, body.with-detail #tray {
 }
 
 .grip {
+  order: 1;
+  flex-shrink: 0;
   border: 0;
   background: none;
-  color: var(--line);
+  color: transparent;
   padding: 3px;
   border-radius: 6px;
   cursor: grab;
@@ -55,7 +59,7 @@ body.with-detail #board, body.with-detail #filters, body.with-detail #tray {
   display: grid;
 }
 
-.widget:hover .grip, body.editing .grip {
+.widget:hover .grip, .grip:focus-visible, body.editing .grip {
   color: var(--muted);
 }
 
@@ -81,6 +85,7 @@ body.editing .edit {
 }
 
 body.editing .setting {
+  min-width: 0;
   display: inline-flex;
 }
 
@@ -133,14 +138,14 @@ body.is-dragging {
   border-radius: 7px;
   padding: 2px 6px;
   font-size: 12px;
-  max-width: 150px;
+  max-width: 100%;
 }
 
 #tray {
   margin: 12px 22px 0;
   padding: 14px;
   border: 1px dashed color-mix(in srgb, var(--accent) 55%, var(--line));
-  border-radius: 16px;
+  border-radius: 10px;
   background: color-mix(in srgb, var(--accent) 6%, var(--surface));
 }
 
@@ -157,7 +162,7 @@ body.is-dragging {
 }
 
 .trayhead b {
-  font: 400 20px var(--display);
+  font: 600 17px var(--display);
 }
 
 .cards {
@@ -190,4 +195,29 @@ body.is-dragging {
   display: flex;
   align-items: center;
   gap: 6px;
+}
+
+.w-activity .whead {
+  margin: 0;
+  border: 0;
+}
+
+.w-activity .wbody {
+  padding-top: 0;
+  container-type: inline-size;
+}
+
+.wbody {
+  scrollbar-width: thin;
+  scrollbar-color: var(--line) transparent;
+}
+
+.w-number .whead {
+  border: 0;
+  margin: 0;
+}
+
+.w-number h3 {
+  font-size: 13px;
+  color: var(--muted);
 }

@@ -16,7 +16,7 @@ import { createExtensions, namedIn, shippedDefault } from "./extensions/index.ts
 import { keep } from "./hearth.ts";
 import { host } from "./host.ts";
 import { agentTools, agreed, assigned, createInbox, mailSpecs } from "./inbox/index.ts";
-import { privateSession, proposes, reviewAvailable, unavailable } from "./inbox/index.ts";
+import { scopedNews, runScope, privateSession, proposes, reviewAvailable, unavailable } from "./inbox/index.ts";
 import { openLog } from "./log/index.ts";
 import { contextFor, createLoop } from "./loop/index.ts";
 import { createMemory } from "./memory/index.ts";
@@ -28,7 +28,7 @@ import { createTimers } from "./timers/index.ts";
 import {
   createTools, DEFAULT_TOOL_ASSIGNMENTS, editedAssignments, isAssigned, toolChoices, validateToolIds, workspaceTools,
 } from "./tools/index.ts";
-import type { AgentDraft, StartupModel, ToolAssignmentChanges, ToolChoice } from "./types.ts";
+import type { Event, SessionScope, ToolScope, AgentDraft, StartupModel, ToolAssignmentChanges, ToolChoice } from "./types.ts";
 import type { Agent, Assignment, Extensions, Host, Log, Memory, Message, Model, Offered } from "./types.ts";
 import type { Loop, Outbox, Profile, RunInput, Timers, Tool, ToolAccess, ToolSpec, Waker } from "./types.ts";
 
@@ -160,6 +160,8 @@ export type Iris = Pick<Log, Asked> & {
    * person. It waits in the inbox like anything else, and nobody waits for a reply.
    */
   notify(agent: Agent, news: { from: string; text: string }): void;
+  /** Durable, idempotent notification addressed by the host, separate from general channels. */
+  notifyScoped(agent: Agent, news: { from: string; text: string; scope: SessionScope }): Event;
   /**
    * The assistant every home is given once, so that nobody meets an empty screen: made by the first
    * call in a home that never had it, one with agents of its own too. Null from then on, also after
@@ -189,6 +191,11 @@ export type Iris = Pick<Log, Asked> & {
 export function openIris(options: {
   home: string; model?: Model | ((settings: StartupModel) => Model); fallback?: string;
   shipped?: string; models?: string; host?: Host;
+  /** Optional local restrictions for isolated runs. Never expands assigned capabilities. */
+  scopedPolicy?: (scope: Readonly<ToolScope>) => {
+    toolNames(): readonly string[];
+    beforeModel?(): void;
+  };
 }): Iris {
   const machine = options.host ?? host;
   // Conversations are private: the folder is the owner's alone.
@@ -282,10 +289,15 @@ export function openIris(options: {
   function availableToolIds(): string[] {
     return choices().map(choice => choice.id);
   }
+  function scopedIds(): string[] {
+    return ["memory", "send", ...extensions.tools("scoped-catalog").map(t => t.assignment)];
+  }
   function createAgent(input: AgentDraft): Agent {
     return log.tx(() => {
-      const ids = [...new Set(input.toolAssignments ?? DEFAULT_TOOL_ASSIGNMENTS)];
-      if (input.toolAssignments !== undefined) validateToolIds(ids, availableToolIds());
+      if (input.isolation !== undefined && input.isolation !== "session") throw Error("Unknown isolation mode");
+      const ids = [...new Set(input.toolAssignments ?? (input.isolation ? [] : DEFAULT_TOOL_ASSIGNMENTS))];
+      if (input.isolation) validateToolIds(ids, scopedIds());
+      else if (input.toolAssignments !== undefined) validateToolIds(ids, availableToolIds());
       const agent = log.createAgent({ ...input, toolAssignments: ids });
       memory.begin(agent);
       return agent;
@@ -302,9 +314,58 @@ export function openIris(options: {
     };
   }
 
+  // Isolated agents have no ambient filesystem, channel routing, timers, delegation or personal tools.
+  function isolatedTools(agent: Agent, input?: RunInput, scope?: ToolScope) {
+    const local = outbox.tools([]).filter(t => t.name === "send").map(t => ({
+      ...t, input: { ...t.input, properties: {
+        text: t.input.properties.text!, final: t.input.properties.final!,
+      } },
+    }));
+    return {
+      Memory: memory.tools(agent, input).filter(t => t.assignment === "memory"),
+      Channels: local,
+      Extensions: extensions.tools(scope ?? "scoped-catalog"),
+    };
+  }
+
   // The agent and session come from the claimed run, including after a restart.
   const loop: Loop = async (input) => {
     const agent = input.agent;
+    if (agent.isolation) {
+      const scope = runScope(input);
+      const groups = isolatedTools(agent, input, scope);
+      const allowed = new Set(["memory", "send", ...groups.Extensions.map(t => t.assignment)]);
+      const within = createTools({
+        root: agent.workspace, host: machine, extra: Object.values(groups).flat(),
+        assignments: (agent.toolAssignments ?? []).filter(id => allowed.has(id)),
+      });
+      const policy = options.scopedPolicy?.(Object.freeze({ ...scope }));
+      const guarded = permissions.guard(agent, within, false);
+      const base = modelOf(agent);
+      const model: Model = policy?.beforeModel ? {
+        ...base, async reply(request) {
+          policy.beforeModel!();
+          return base.reply(request);
+        },
+      } : base;
+      return createLoop({
+        model, tools: !policy ? guarded : {
+          specs() {
+            const names = new Set(policy.toolNames());
+            return guarded.specs().filter(spec => names.has(spec.name));
+          },
+          async execute(call, signal, approved) {
+            if (!policy.toolNames().includes(call.name)) {
+              return { callId: call.id, isError: true, output: "Unavailable in this phase" };
+            }
+            return guarded.execute(call, signal, approved);
+          },
+        },
+        context: createContext(memory.identity(agent), memory.system(agent)),
+        instructions: memory.instructions(agent, agent.workspace),
+        memory: { recall: () => memory.recall(agent, scope.sessionId), said: () => [] },
+      })(input);
+    }
     const boundary = log.events({ agentId: agent.id, sessionId: input.run.sessionId,
       kind: "step", type: "draft_scope", limit: 1 })[0];
     const draftConnector = (boundary?.payload as { connector: string } | undefined)?.connector;
@@ -375,7 +436,7 @@ export function openIris(options: {
         const agent = log.agent(agentId);
         if (!agent || agent.id !== agentId) throw new Error("This agent was deleted.");
         const unique = [...new Set(ids)];
-        const available = availableToolIds();
+        const available = agent.isolation ? scopedIds() : availableToolIds();
         validateToolIds(unique.filter(id => !agent.toolAssignments?.includes(id)), available);
         return log.setToolAssignments(agentId, unique);
       });
@@ -385,7 +446,8 @@ export function openIris(options: {
         const current = log.agent(agentId);
         if (!current || current.id !== agentId) throw new Error("This agent was deleted.");
         if (!changes.add.length && !changes.remove.length) return current;
-        const ids = editedAssignments(current.toolAssignments, availableToolIds(), changes);
+        const available = current.isolation ? scopedIds() : availableToolIds();
+        const ids = editedAssignments(current.toolAssignments, available, changes);
         return log.setToolAssignments(agentId, ids);
       });
     },
@@ -435,7 +497,7 @@ export function openIris(options: {
       extensions.dropPersonal(owner, tool);
     },
     catalog(agent) {
-      const sources = { Workspace: workspaceTools(machine, modelOf(agent).sees === true),
+      const sources = agent.isolation ? isolatedTools(agent) : { Workspace: workspaceTools(machine, modelOf(agent).sees === true),
         ...groups(agent, extensions.channels(), Object.values(mailSpecs)), Personal: extensions.own(agent) };
       return Object.entries(sources).flatMap(([source, tools]) => tools
         .filter(tool => isAssigned(agent.toolAssignments, tool))
@@ -462,7 +524,15 @@ export function openIris(options: {
         held.leave();
       }
     },
-    notify: (agent, news) => outside.news(news.from, { agent: agent.id, text: news.text }),
+    notify: (agent, news) => {
+      if (log.agent(agent.id)?.isolation) throw Error("Use notifyScoped for an isolated agent");
+      outside.news(news.from, { agent: agent.id, text: news.text });
+    },
+    notifyScoped(agent, news) {
+      const stored = log.agent(agent.id);
+      if (!stored || stored.id !== agent.id) throw Error("Unknown agent");
+      return inbox.add(scopedNews(stored, news));
+    },
     firstAgent() {
       // In one write: two commands that open a home at the same moment make one assistant, and one
       // that could not be made is tried again at the next start.

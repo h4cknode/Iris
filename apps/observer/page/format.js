@@ -26,6 +26,10 @@ export function h(tag, attrs = {}, ...kids) {
 
 // Drawn here, by hand, on a 20 by 20 grid: these strings are the only markup set from a string.
 const ICONS = {
+  iris: '<path d="M17.36 5.75a8.5 8.5 0 1 0 0 8.5M10 10h8"/>'
+    + Array.from({ length: 11 }, (_, i) =>
+      `<path transform="rotate(${i * 30 + 30} 10 10)" d="M17 10Q14 9 13 8" stroke-width="1.15"/>`).join(""),
+  theme: '<circle cx="10" cy="10" r="7"/><path fill="currentColor" d="M10 3a7 7 0 010 14Z"/>',
   cmd: '<path d="M4 6l4 4-4 4M10.5 14H16"/>',
   tool: '<path d="M12.5 3.5a4 4 0 00-3.8 5.3L3.5 14 6 16.5l5.2-5.2a4 4 0 005.3-3.8'
     + 'l-2.3 2.3-2.2-.6-.6-2.2z"/>',
@@ -69,14 +73,14 @@ export function clock(t) {
   return `${hm(t)}:${two(new Date(t).getSeconds())}`;
 }
 
-/** The day in words: "oggi", "ieri", or the weekday and date. */
+/** The day in words: "Today", "Yesterday", or the weekday and date. */
 export function dayName(t) {
   const d = new Date(t);
   const today = new Date();
   const days = Math.round((new Date(today.toDateString()) - new Date(d.toDateString())) / DAY);
-  if (days === 0) return "oggi";
-  if (days === 1) return "ieri";
-  return d.toLocaleDateString("it-IT", { weekday: "short", day: "numeric", month: "short" });
+  if (days === 0) return "Today";
+  if (days === 1) return "Yesterday";
+  return d.toLocaleDateString("en-US", { weekday: "short", day: "numeric", month: "short" });
 }
 
 /** Day and time together. */
@@ -86,27 +90,27 @@ export const stamp = (t) => `${dayName(t)} ${hm(t)}`;
 export function lasted(ms) {
   if (ms === undefined || ms === null || Number.isNaN(ms)) return "";
   if (ms < 1000) return `${Math.round(ms)} ms`;
-  if (ms < MIN) return `${(ms / 1000).toFixed(1).replace(".", ",")} s`;
+  if (ms < MIN) return `${(ms / 1000).toFixed(1)} s`;
   if (ms < HOUR) return `${Math.round(ms / MIN)} min`;
-  return `${(ms / HOUR).toFixed(1).replace(".", ",")} ore`;
+  return `${(ms / HOUR).toFixed(1)} h`;
 }
 
-/** How long ago, without "fa": the caller says it. */
+/** How long ago, without "ago": the caller says it. */
 export function ago(ms) {
   if (ms < MIN) return `${Math.max(1, Math.round(ms / 1000))} s`;
   if (ms < HOUR) return `${Math.round(ms / MIN)} min`;
-  if (ms < DAY) return `${Math.round(ms / HOUR)} ore`;
-  return `${Math.round(ms / DAY)} giorni`;
+  if (ms < DAY) return `${Math.round(ms / HOUR)} h`;
+  return `${Math.round(ms / DAY)} d`;
 }
 
 /** How long until, for a timer. */
-export const until = (ms) => (ms <= 0 ? "adesso" : `tra ${ago(ms)}`);
+export const until = (ms) => (ms <= 0 ? "now" : `in ${ago(ms)}`);
 
-/** A count in a few characters: 950, 1.201, 12 k, 3,4 M. */
+/** A count in a few characters: 950, 1,201, 12 k, 3.4 M. */
 export function big(n) {
-  if (n < 10_000) return Math.round(n).toLocaleString("it-IT");
+  if (n < 10_000) return Math.round(n).toLocaleString("en-US");
   if (n < 1_000_000) return `${Math.round(n / 1000)} k`;
-  return `${(n / 1_000_000).toFixed(1).replace(".", ",")} M`;
+  return `${(n / 1_000_000).toFixed(1)} M`;
 }
 
 /** The first line of a text, cut to `most` characters. */
@@ -122,7 +126,7 @@ export const plain = (text) => (text ?? "").replace(/\*\*|`/g, "").replace(/^#{1
 export function rhythmOf(again) {
   try {
     const value = JSON.parse(again);
-    if (typeof value?.everyMs === "number") return `ogni ${lasted(value.everyMs)}`;
+    if (typeof value?.everyMs === "number") return `every ${lasted(value.everyMs)}`;
   } catch {
     // Already words, such as "every day at 20:30".
   }

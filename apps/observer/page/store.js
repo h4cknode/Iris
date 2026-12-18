@@ -26,6 +26,8 @@ export const state = {
   },
   /** Runs shown with their steps. */
   open: new Set(),
+  /** Runs collapsed while looking at search matches. */
+  collapsed: new Set(),
   /** The operation shown in the detail panel, by id. */
   picked: null,
 };
@@ -50,6 +52,7 @@ export function changed() {
 
 /** Change what the person chose to see. */
 export function setFilter(patch) {
+  state.collapsed.clear();
   Object.assign(state.filter, patch);
   changed();
 }
@@ -58,6 +61,7 @@ export function setFilter(patch) {
 export function clearFilter() {
   const { range, from, to } = state.filter;
   const none = { agents: new Set(), kinds: new Set(), status: "", q: "", run: "", cause: "", quiet: false };
+  state.collapsed.clear();
   state.filter = { range, from, to, ...none };
   changed();
 }
@@ -128,6 +132,6 @@ export function connect() {
 /** The whole words of one operation, which travel cut when they are long. */
 export async function whole(id) {
   const answer = await fetch(`/api/whole?id=${encodeURIComponent(id)}`);
-  if (!answer.ok) throw new Error("Non è più nel log letto da questo osservatore.");
+  if (!answer.ok) throw new Error("This entry is no longer in the Observer log.");
   return answer.json();
 }

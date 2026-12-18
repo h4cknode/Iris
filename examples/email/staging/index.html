@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Relay Dispatch · Staging</title><link rel="stylesheet" href="/staging/style.css">
+<script src="/staging/app.js" defer></script></head>
+<body>
+<header><div class="wrap bar"><strong><svg viewBox="0 0 32 32" aria-hidden="true"><path d="m2 12 12-7 15 7-12 7zM2 17l15 7 12-7M2 22l15 7 12-7"/></svg> Relay Dispatch</strong>
+<span class="tag">Staging</span><nav><a id="ticket" href="http://127.0.0.1:4392/" target="_blank" rel="noreferrer">Ticket ↗</a><a href="/#board" target="_blank">Observer ↗</a><a href="/usage" target="_blank">Usage ↗</a></nav></div></header>
+<main class="wrap">
+<div class="top"><div><p class="meta" id="case">Release review</p><h1>Shipment export</h1></div><div class="right"><span id="status">Connecting</span><p id="prod">Checking customer service</p></div></div>
+<div class="layout">
+<div>
+<section class="box">
+<div class="row"><h2>Try the staged build</h2><code id="version">No build yet</code></div>
+<p>Alice needs one file for the carrier. Try her 2,000 shipments or choose another range from the 2,500 test records.</p>
+<form id="test">
+<div id="presets"><button type="button" data-n="500">500</button><button type="button" data-n="501">501</button><button type="button" data-n="2000" aria-pressed="true">2,000 · Alice</button><button type="button" data-n="2500">2,500</button></div>
+<div class="fields"><label>First ID<input type="number" id="start" min="1" max="2500" required value="1"></label>
+<label>Shipments<input type="number" id="count" min="1" max="2500" required value="2000"></label>
+<label>Order<select id="order"><option value="asc">Ascending</option><option value="desc">Descending</option></select></label>
+<button class="primary" id="run" disabled>Run export</button></div></form>
+<div id="message" role="status">Waiting for the team to complete staging checks.</div>
+<div id="result" hidden><div class="row"><b id="matched"></b><a id="save" download="shipments.csv">Download CSV ↓</a></div>
+<table><thead><tr><th>Row</th><th>Shipment ID</th><th>Tracking code</th></tr></thead><tbody id="rows"></tbody></table><div class="row"><small id="page"></small><div><button id="prev">← Previous</button> <button id="next">Next →</button></div></div></div>
+</section>
+<section class="box" id="decisionBox"><p class="meta">Human release owner</p><h2>Your decision</h2>
+<p>Approval promotes only the tested build to the local Docker production simulator. Support must verify it again before closing Alice’s ticket. Request changes to keep production unchanged. Approval enables up to five additional support calls within the same hourly limit.</p>
+<form id="decision">
+<label>Reason<textarea id="reason" required maxlength="500" rows="2" placeholder="Record your test result or the changes needed"></textarea></label>
+<label>Owner key<input type="password" autocomplete="off" id="key" required placeholder="From examples/email/.env.team-key on this Mac"></label>
+<div class="row"><button id="reject" value="rejected" disabled>Request changes</button><button class="primary" id="approve" value="approved" disabled>Approve release…</button></div></form><p id="hint" role="status"></p></section>
+</div>
+<aside><div class="row"><h2>Release history</h2><small id="summary"></small></div><ol id="steps"></ol>
+<details id="code"><summary>Inspect source and tests</summary><div id="files"></div></details>
+<p class="note">The performance check sends four concurrent requests against synthetic records. It does not certify real customer isolation or production capacity.</p>
+</aside>
+</div></main>
+<dialog id="confirm"><h2 id="confirmTitle"></h2><p id="confirmText"></p><code id="full"></code><div class="row"><button id="cancel">Cancel</button><button id="commitDecision" class="primary"></button></div></dialog>
+</body></html>

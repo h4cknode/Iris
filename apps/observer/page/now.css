@@ -2,7 +2,7 @@
 /* Attention, agents, rhythm, numbers */
 .needs {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(220px, 100%), 1fr));
   gap: 10px;
 }
 
@@ -12,8 +12,9 @@
   align-items: flex-start;
   text-align: left;
   background: var(--sunk);
-  border: 0;
-  border-radius: 12px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  min-height: 86px;
   padding: 10px 12px;
   position: relative;
   overflow: hidden;
@@ -41,8 +42,8 @@
 }
 
 .need.live::before {
-  width: 4px;
-  background: linear-gradient(180deg, #7c5cff, #29b6f6, #2dd4a8, #f5c542, #ff7a59);
+  width: 2px;
+  background: var(--live);
 }
 
 .need > .ic {
@@ -66,15 +67,58 @@
 }
 
 .calm {
-  font: 400 21px/1.3 var(--display);
+  font: 400 13px/1.4 var(--body);
   color: var(--muted);
   margin: 4px 0;
+}
+
+.latest {
+  width: 100%;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  text-align: left;
+  gap: 4px 12px;
+  padding: 7px 0;
+  background: none;
+  border: 0;
+}
+
+.latest small, .latest strong {
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  overflow: hidden;
+}
+
+.latest small {
+  color: var(--muted);
+}
+
+.latest strong {
+  font: 600 clamp(17px, 2vw, 24px)/1.3 var(--body);
+  letter-spacing: -.025em;
+}
+
+.latest span {
+  grid-area: 1 / 2 / 3 / 3;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 13px;
+  padding: 7px 10px;
+  border-radius: 7px;
+  background: var(--sunk);
+}
+
+.latest:hover span {
+  background: var(--ink);
+  color: var(--surface);
 }
 
 .agents {
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: 2px;
 }
 
 .agent {
@@ -100,10 +144,10 @@
 .av {
   width: 30px;
   height: 30px;
-  border-radius: 50%;
+  border-radius: 9px;
   display: grid;
   place-items: center;
-  font: 400 17px/1 var(--display);
+  font: 600 14px/1 var(--display);
   color: var(--c);
   background: color-mix(in srgb, var(--c) 16%, transparent);
   flex: none;
@@ -114,19 +158,12 @@
   content: "";
   position: absolute;
   inset: -3px;
-  border-radius: 50%;
+  border-radius: 9px;
   padding: 2px;
   background: var(--spectrum);
   -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
   -webkit-mask-composite: xor;
   mask-composite: exclude;
-  animation: turn 4s linear infinite;
-}
-
-@keyframes turn {
-  to {
-    transform: rotate(360deg);
-  }
 }
 
 .who {
@@ -167,4 +204,16 @@
   width: 100%;
   height: 26px;
   margin-top: auto;
+}
+
+.need:hover {
+  border-color: var(--tone);
+}
+
+.need small {
+  margin-top: 4px;
+}
+
+.who b {
+  overflow-wrap: anywhere;
 }

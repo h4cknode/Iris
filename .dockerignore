@@ -8,6 +8,14 @@
 !apps/
 !apps/keeper.ts
 !apps/configuration.ts
+!apps/new_agent.ts
+!apps/observer_switch.ts
+!apps/observer/
+!apps/observer/*.ts
+!apps/observer/page/
+!apps/observer/page/*.js
+!apps/observer/page/*.css
+!apps/observer/page/index.html
 !apps/remote/
 !apps/remote/*.ts
 !apps/terminal/

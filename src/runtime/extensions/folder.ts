@@ -18,6 +18,7 @@ export type Machine = Pick<Host, "programs" | "starts" | "apart" | "end">;
  * nothing, so that a suggested follow-up may use it; the tools an agent makes cannot say it.
  */
 export type ToolEntry = {
+  sessionScoped?: boolean;
   draftAction?: DraftAction;
   name: string;
   about: string;

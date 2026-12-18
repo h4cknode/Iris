@@ -1,0 +1,34 @@
+1
+00:00:00,200 --> 00:00:05,300
+A checkout alert wakes Iris. It reviews
+a summary of 60,000 payment attempts.
+
+2
+00:00:05,600 --> 00:00:11,800
+Iris compares today with four prior weeks.
+The steepest drop is on iOS.
+
+3
+00:00:12,100 --> 00:00:17,300
+At 09:00, the iOS payment success rate
+falls from 89% to 26%.
+
+4
+00:00:17,600 --> 00:00:23,300
+Of 1,400 attempts that hour, 938 show
+wallet errors and 98 show bank declines.
+
+5
+00:00:23,600 --> 00:00:28,800
+Iris says wallet errors averaged 31.5
+at this hour over the prior four weeks.
+
+6
+00:00:29,100 --> 00:00:35,300
+The report checks all four counts.
+The correct average is 38.5.
+
+7
+00:00:35,600 --> 00:00:40,800
+Iris suggests checking the provider’s logs.
+The cause is still unknown.

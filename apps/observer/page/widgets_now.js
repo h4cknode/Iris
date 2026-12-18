@@ -19,34 +19,34 @@ function need(tone, glyph, title, under, onclick) {
 
 /** What needs the person: a question waiting, work in progress, events queued, and what failed. */
 export const attention = {
-  type: "attention", title: "Chiede attenzione", w: 12, h: 2,
-  about: "Domande che aspettano te, lavoro in corso, e i problemi del periodo raggruppati per causa.",
+  type: "attention", title: "Priority", w: 12, h: 2,
+  about: "Pending questions, active work and issues grouped by cause.",
   draw(body, { view, pick }) {
     const cards = [];
     for (const op of view.waiting.filter((each) => inAgents(each.agent))) {
-      const under = [firstLine(plain(op.text), 110), " · ferma da ", since(op.t)];
-      cards.push(need("warn", "ask", `${op.agent} aspetta una tua risposta`, under, () => pick(op.id)));
+      const under = [firstLine(plain(op.text), 110), " · waiting for ", since(op.t)];
+      cards.push(need("warn", "ask", `${op.agent} needs your reply`, under, () => pick(op.id)));
     }
     for (const op of view.running.filter((each) => inAgents(each.agent))) {
-      const under = [h("code", {}, firstLine(op.text, 90)), " · da ", since(op.t)];
+      const under = [h("code", {}, firstLine(op.text, 90)), " · running for ", since(op.t)];
       cards.push(need(
         "live",
         op.kind === "shell" ? "cmd" : "tool",
-        `${op.agent} sta lavorando`,
+        `${op.agent} is working`,
         under,
         () => pick(op.id),
       ));
     }
     const queued = view.queued.filter((op) => inAgents(op.agent));
     if (queued.length > 0) {
-      const under = ["il più vecchio aspetta da ", since(queued.at(-1).t)];
+      const under = ["oldest waiting for ", since(queued.at(-1).t)];
       const show = () => setFilter({ status: "on", range: "7d" });
-      cards.push(need("warn", "timer", many(queued.length, "evento in coda", "eventi in coda"), under, show));
+      cards.push(need("warn", "timer", many(queued.length, "queued event", "queued events"), under, show));
     }
     const causes = view.causes.filter((entry) => inAgents(entry.last.agent));
     for (const entry of causes.slice(0, 3)) {
-      const times = entry.n === 1 ? "1 volta" : `${entry.n} volte, da ${stamp(entry.first.t)}`;
-      const under = [times, " · l'ultima ", since(entry.last.t), " fa"];
+      const times = entry.n === 1 ? "once" : `${entry.n} times since ${stamp(entry.first.t)}`;
+      const under = [times, " · last ", since(entry.last.t), " ago"];
       cards.push(need(
         "bad",
         "fail",
@@ -57,35 +57,46 @@ export const attention = {
     }
     if (causes.length > 3) {
       const rest = causes.slice(3).reduce((sum, entry) => sum + entry.n, 0);
-      const title = many(causes.length - 3, "altro problema diverso", "altri problemi diversi");
+      const title = many(causes.length - 3, "other issue", "other issues");
       cards.push(need(
         "bad",
         "fail",
         title,
-        many(rest, "operazione fallita", "operazioni fallite"),
+        many(rest, "failed operation", "failed operations"),
         () => setFilter({ status: "ko" }),
       ));
     }
-    const calm = "Tutto tranquillo: nessuno aspetta te, e niente è fallito in questo periodo.";
-    const shown = cards.length > 0 ? h("div", { class: "needs" }, cards) : h("p", { class: "calm" }, calm);
-    body.replaceChildren(shown);
+    if (cards.length > 0) {
+      body.replaceChildren(h("div", { class: "needs" }, cards));
+      return;
+    }
+    const latest = view.rows.find((op) => op.kind === "message_out" && op.text?.trim());
+    const calm = h("p", { class: "calm" }, "No pending questions or failures in this period.");
+    if (!latest) {
+      body.replaceChildren(calm);
+      return;
+    }
+    body.replaceChildren(h("button", { class: "latest", onclick: () => pick(latest.id) },
+      h("small", {}, `Latest reply · ${latest.agent} · ${stamp(latest.t)}`),
+      h("strong", {}, firstLine(plain(latest.text), 160)),
+      h("span", {}, "View reply", icon("chev"))), calm);
   },
 };
 
 function agentLine(name, view) {
   const going = view.running.find((op) => op.agent === name);
-  if (going) return ["al lavoro: ", h("code", {}, firstLine(going.text, 40))];
+  if (going) return ["working: ", h("code", {}, firstLine(going.text, 40))];
   const open = [...view.runs.values()].find((run) => run.open && run.agent === name);
-  if (open) return ["al lavoro da ", since(open.start)];
-  if (view.waiting.some((op) => op.agent === name)) return "aspetta una tua risposta";
+  if (open) return ["active for ", since(open.start)];
+  if (view.waiting.some((op) => op.agent === name)) return "waiting for your reply";
   const last = view.ops.find((op) => op.agent === name);
-  return last ? ["dorme · ultima attività ", since(last.t), " fa"] : "nessuna attività nel log letto";
+  return last ? ["sleeping · last active ", since(last.t), " ago"] : "no activity in this log";
 }
 
 /** Each agent: asleep or at work, its model, and how busy it was across the period. */
 export const agents = {
-  type: "agents", title: "Agenti", w: 4, h: 2,
-  about: "Chi dorme e chi lavora, con il modello e l'attività nel periodo. Un clic filtra per agente.",
+  type: "agents", title: "Agents", w: 4, h: 2,
+  about: "Agent status, model and activity. Click to filter by agent.",
   draw(body, { view }) {
     const cards = state.agents.map((agent, at) => {
       const buckets = Array.from({ length: 20 }, () => 0);
@@ -108,7 +119,7 @@ export const agents = {
         },
         h("span", { class: "av" }, agent.name[0].toUpperCase()),
         h("span", { class: "who" }, h("b", {}, agent.name), h("small", {}, agentLine(agent.name, view)),
-          h("small", { class: "dim" }, agent.model ?? "modello di partenza")),
+          h("small", { class: "dim" }, agent.model ?? "default model")),
         h("span", { class: "spark" }, spark));
     });
     body.replaceChildren(h("div", { class: "agents" }, cards));
@@ -119,15 +130,16 @@ let brushing = null;
 
 /** When each agent was awake: one block per run, by its own start and end. Drag to pick a period. */
 export const rhythm = {
-  type: "rhythm", title: "Sonno e veglia", w: 12, h: 2,
-  about: "Una striscia per agente: ogni blocco è un run. Trascina per scegliere un periodo preciso.",
+  type: "rhythm", title: "Run timeline", w: 12, h: 2,
+  about: "One row per agent, one block per run. Drag to select a time range.",
   draw(body, { view }) {
     // A redraw would take the strip from under the pointer: it waits for the drag to end.
     if (brushing) return;
     const width = view.to - view.from;
     const names = state.agents.map((agent) => agent.name).filter(inAgents);
     const tracks = names.map((name) => {
-      const blocks = view.runsIn.filter((run) => run.agent === name && state.runs.has(run.key)).map((run) => {
+      const runs = view.runsIn.filter((run) => run.agent === name && state.runs.has(run.key));
+      const blocks = runs.map((run) => {
         const left = Math.max(0, ((run.start - view.from) / width) * 100);
         const right = Math.min(100, (((run.end ?? view.now) - view.from) / width) * 100);
         const title = `${stamp(run.start)} · ${run.title} · ${lasted((run.end ?? view.now) - run.start)}`;
@@ -142,7 +154,7 @@ export const rhythm = {
         h("div", { class: "track", onpointerdown: (event) => startBrush(event, view) }, blocks)];
     });
     const marks = [0, 0.25, 0.5, 0.75].map((part) => h("span", {}, stamp(view.from + width * part)));
-    const end = h("span", {}, state.filter.range === "custom" ? stamp(view.to) : "adesso");
+    const end = h("span", {}, state.filter.range === "custom" ? stamp(view.to) : "now");
     const keys = ["on", "ok", "ko", "wait", "quiet"].map((key) => h(
       "span",
       { class: "key" },
@@ -197,34 +209,34 @@ const share = (list) =>
 /** What one number can count. `of` takes the operations of a period and the period itself. */
 export const METRICS = {
   runs: {
-    label: "run",
+    label: "runs",
     of: (list) => new Set(list.filter((op) => op.run !== "").map(runKey)).size,
     say: big,
   },
   cmds: {
-    label: "comandi eseguiti",
+    label: "commands executed",
     of: (list) => list.filter((op) => op.kind === "shell").length,
     say: big,
   },
   tools: {
-    label: "chiamate ai tool",
+    label: "tool calls",
     of: (list) => list.filter((op) => op.kind === "tool").length,
     say: big,
   },
   msgs: {
-    label: "messaggi scambiati",
+    label: "messages exchanged",
     of: (list) => list.filter((op) => op.kind.startsWith("message")).length,
     say: big,
   },
-  fails: { label: "operazioni fallite", of: (list) => list.filter(failed).length, say: big, bad: true },
+  fails: { label: "failed operations", of: (list) => list.filter(failed).length, say: big, bad: true },
   success: {
-    label: "comandi e tool riusciti",
+    label: "successful commands and tools",
     of: share,
     say: (n) => (n === null ? "—" : `${Math.round(n * 100)}%`),
   },
-  tokens: { label: "token nuovi", of: (list) => tokensOf(list).fresh, say: big },
+  tokens: { label: "new tokens", of: (list) => tokensOf(list).fresh, say: big },
   awake: {
-    label: "tempo da svegli",
+    label: "active time",
     of: (list, view, from, to) => awake(view, from, to),
     say: (n) => lasted(n) || "0",
   },
@@ -232,11 +244,11 @@ export const METRICS = {
 
 /** One number for the period, with the period before beside it and how it moved inside it. */
 export const number = {
-  type: "number", title: "Numero", w: 3, h: 2, options: { metric: "runs" },
-  about: "Un numero a tua scelta per il periodo, confrontato con il periodo precedente.",
+  type: "number", title: "Metric", w: 3, h: 2, options: { metric: "runs" },
+  about: "Compare a metric with the previous period.",
   setting(opt, setOpt) {
     const pick = h("select", {
-      "aria-label": "Cosa contare",
+      "aria-label": "Choose a metric",
       onchange: (event) => setOpt({ metric: event.target.value }),
     },
       Object.entries(METRICS).map(([key, metric]) => h(
@@ -266,8 +278,8 @@ export const number = {
       { style: `height:${Math.max(4, Math.round((n / most) * 100))}%` },
     ));
     const before = metric.of(view.before.filter(mine), view, view.from - width, view.from);
-    const cached = opt.metric === "tokens" ? `più ${big(tokensOf(scope).cached)} riletti dalla cache` : "";
-    const compare = view.comparable && before !== null ? `nel periodo prima: ${metric.say(before)}` : "";
+    const cached = opt.metric === "tokens" ? `plus ${big(tokensOf(scope).cached)} cached` : "";
+    const compare = view.comparable && before !== null ? `previous period: ${metric.say(before)}` : "";
     const bad = metric.bad && value > 0 ? "bad" : "";
     body.replaceChildren(h("div", { class: "number" },
       h("strong", { class: bad }, metric.say(value)),

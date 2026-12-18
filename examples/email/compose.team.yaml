@@ -1,0 +1,47 @@
+# Separate project, volumes, network and loopback ports. Start via ./team.sh.
+services:
+  gateway:
+    ports: !override ["127.0.0.1:4390:4290","127.0.0.1:4391:4291","127.0.0.1:4392:4292"]
+  mail:
+    image: iris-team-mail:local
+  tickets:
+    environment: {TEAM_LAB: "1"}
+    volumes:
+      - ./tickets/team.sql:/app/team.sql:ro
+  tickets-db:
+    volumes:
+      - ./tickets/team.sql:/docker-entrypoint-initdb.d/team.sql:ro
+  provider:
+    image: iris-team-provider:local
+  iris:
+    image: iris-team:local
+    environment:
+      TEAM_LAB: "1"
+      APPROVAL_DIGEST: ${APPROVAL_DIGEST:?Run ./team.sh first}
+      DESK_CASE_CALLS: "55"
+      DESK_CASE_OUTPUT: "30000"
+    volumes:
+      - ./staging:/staging-ui:ro
+  export-router:
+    environment: {TEAM_LAB: "1"}
+  staging:
+    extends: {file: compose.yaml, service: relay}
+    environment: {ROLE: staging}
+
+networks:
+  database:
+    ipam: {config: [{subnet: 10.219.84.0/27}]}
+  model:
+    ipam: {config: [{subnet: 10.219.84.32/27}]}
+  outbound:
+    ipam: {config: [{subnet: 10.219.84.64/27}]}
+  shipments:
+    ipam: {config: [{subnet: 10.219.84.96/27}]}
+  execution:
+    ipam: {config: [{subnet: 10.219.84.128/27}]}
+  desk:
+    ipam: {config: [{subnet: 10.219.84.160/27}]}
+  inbox:
+    ipam: {config: [{subnet: 10.219.84.192/27}]}
+  edge:
+    ipam: {config: [{subnet: 10.219.84.224/27}]}

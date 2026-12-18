@@ -29,13 +29,13 @@ export function failed(op) {
 /** The reason a failed operation is counted under: the same words for the same trouble. */
 export function causeOf(op) {
   if (!failed(op)) return "";
-  if (op.kind === "shell") return `Comando fallito: ${op.text.split(/\s+/).slice(0, 2).join(" ")}`;
-  if (op.kind === "tool") return `Tool fallito: ${op.text}`;
-  if (op.kind === "news") return `Segnale non lavorato: ${op.from ?? "senza fonte"}`;
-  if (op.kind === "timer") return "Timer non lavorato";
-  if (INCOMING.has(op.kind)) return "Messaggio non lavorato";
+  if (op.kind === "shell") return `Command failed: ${op.text.split(/\s+/).slice(0, 2).join(" ")}`;
+  if (op.kind === "tool") return `Tool failed: ${op.text}`;
+  if (op.kind === "news") return `Unprocessed signal: ${op.from ?? "unknown source"}`;
+  if (op.kind === "timer") return "Unprocessed timer";
+  if (INCOMING.has(op.kind)) return "Unprocessed message";
   // Numbers change from one time to the next (a date, a count): they are not part of the reason.
-  return firstLine(op.text, 120).replace(/\d+/g, "#") || "Run fallito senza un motivo scritto";
+  return firstLine(op.text, 120).replace(/\d+/g, "#") || "Run failed without a recorded reason";
 }
 
 /** The reason as it is shown: the words of the latest time it happened, numbers and all. */
@@ -54,7 +54,7 @@ export function gist(text, most = 140) {
   try {
     const value = JSON.parse(trimmed);
     const key = TELLING.find((each) => typeof value[each] === "string" && value[each] !== "");
-    const said = key === undefined ? `dati con ${Object.keys(value).slice(0, 5).join(", ")}` : value[key];
+    const said = key === undefined ? `Data with ${Object.keys(value).slice(0, 5).join(", ")}` : value[key];
     return firstLine(said, most);
   } catch {
     // Cut before its end, or not JSON after all: it is shown as it is.
@@ -64,9 +64,9 @@ export function gist(text, most = 140) {
 
 /** What an operation is, in a few words, for a title or a search. */
 export function titleOf(op) {
-  if (op.kind === "stop") return "Fermato dalla persona";
-  if (op.kind === "summary") return "Conversazione riassunta";
-  const words = gist(op.text) || "(senza testo)";
+  if (op.kind === "stop") return "Stopped by user";
+  if (op.kind === "summary") return "Conversation summarized";
+  const words = gist(op.text) || "(no text)";
   return op.kind === "news" && op.from ? `${op.from}: ${words}` : words;
 }
 

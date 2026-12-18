@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Usage · Iris support</title>
+<style>
+*{box-sizing:border-box}body{margin:0;color:#192f43;font:15px/1.48 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;font-variant-numeric:tabular-nums}
+header{background:#152e43;color:white}nav,main{width:min(1100px,92%);margin:auto}nav{display:flex;align-items:center;gap:22px;min-height:66px}nav b{margin-right:auto;font-size:19px}nav a{color:white;text-decoration:none}a{color:#155d95}h1{font-size:34px;letter-spacing:-1px;margin:0}h2{font-size:20px;margin:0}p{color:#506579;margin:6px 0}main{padding:32px 0}section{margin:25px 0;border-top:1px solid #d5dee5;padding-top:20px}
+.head{display:flex;align-items:baseline;justify-content:space-between;gap:10px;flex-wrap:wrap}#state{color:#087164}#meter{display:grid;grid-template-columns:repeat(var(--n),1fr);gap:3px;margin:14px 0;height:32px}i{background:#e2eaf0;border-radius:2px}.used{background:#15776d}.low{background:#a0461d}
+#inbox{display:flex;flex-wrap:wrap;gap:12px 32px;background:#f1f6fa;padding:15px 19px;margin:16px 0 8px}#inbox strong{margin-right:7px}#inbox .hold{color:#99451d}
+details{border-bottom:1px solid #d5dee5}summary{display:flex;align-items:center;gap:14px;padding:14px 0;cursor:pointer}summary:before{content:"▸";color:#506579}details[open] summary:before{content:"▾"}summary b{flex:1}summary small{font-size:14px;color:#506579}
+.scroll{overflow:auto}table{border-collapse:collapse;min-width:640px;width:100%;text-align:right;margin-bottom:14px}td,th{padding:9px 12px;border-top:1px solid #e8eef3}th{color:#567084;font-size:13px}tr>*:first-child{text-align:left}tr:last-child{font-weight:bold;background:#f0f5f9}details p{font-size:14px;margin-bottom:14px}#limits,footer{font-size:14px;color:#506579}footer{margin-top:20px}a:hover{text-decoration:underline}
+@media(max-width:650px){nav{gap:12px;font-size:13px}nav b{font-size:16px}summary{flex-wrap:wrap;gap:7px}summary small{font-size:12px}main{padding-top:24px}#meter{gap:1px}h1{font-size:28px}summary b{min-width:60%}}
+</style></head>
+<body><header><nav><b>Iris · Support</b><a href="/#board">Observer</a><a href="http://127.0.0.1:4292/">Tickets</a><a href="http://127.0.0.1:4290/">Webmail</a></nav></header>
+<main><div class="head"><h1>Usage &amp; limits</h1><span id="state" role="status">Connecting…</span></div>
+<section><div class="head"><h2>Model requests · last 60 minutes</h2><b id="remain"></b></div><div id="meter"></div><p id="limits"></p></section>
+<section><h2>Mail before inference</h2><div id="inbox"></div><p>Since the intake filter started. Flagged bursts stay in support webmail for review. Duplicates use no model calls.</p></section>
+<section><h2>Case history</h2><p>Open a case for calls and token counts by agent. One call may run multiple tools.</p><div id="cases"></div></section>
+<footer>Local lab only · Claude Code Opus 5.5 · Account quotas and billing are separate. Cache reads, cache writes, fresh input and output are shown separately. Failed requests count against the call limit even when no usage was reported.</footer>
+</main><script>
+const $=id=>document.getElementById(id), fmt=n=>Number(n||0).toLocaleString("en-US");
+const fields=["calls","input","cacheRead","cacheWrite","output"];
+function render(d){
+  const l=d.limits;
+  $("state").textContent=(d.online?"Provider online":"Provider paused")+" · "+new Date().toLocaleTimeString();
+  $("remain").textContent=fmt(d.hour)+" of "+fmt(l.hour)+" used · "+fmt(Math.max(0,l.hour-d.hour))+" left";
+  const count=Math.min(l.hour,100);
+  $("meter").style.setProperty("--n",count);
+  $("meter").innerHTML=Array.from({length:count},(_,i)=>'<i class="'+(i<d.hour*count/l.hour?(d.hour/l.hour>=.8?"low":"used"):"")+'"></i>').join("");
+  $("limits").textContent="The desk checks before each request. Each case can use up to "+fmt(l.case)+" calls."+(d.releaseReserve?" After owner approval, only the support verification can use up to "+d.releaseReserve+" additional calls within the same hourly limit.":"")+" It pauses at "+fmt(l.output)+" reported output tokens. The last response can cross that threshold. The provider also has a separate one-hour window.";
+  $("inbox").innerHTML=Object.entries({admitted:"Admitted",pending:"Waiting",duplicate:"Duplicates",quarantine:"Quarantined",manual:"Manual",ignored:"Ignored"}).map(([key,label])=>'<span class="'+(key==="quarantine"?"hold":"")+'"><strong>'+fmt(d.mail[key])+'</strong>'+label+'</span>').join("");
+  for(const c of d.cases.slice().reverse()){
+    const id="case"+c.thread;
+    let el=$(id);
+    if(!el){el=document.createElement("details");el.id=id;el.open=c===d.cases[0];el.innerHTML="<summary></summary><div class=scroll></div><p></p>";$("cases").prepend(el)}
+    const caption=c.issue?"DM-"+Number(c.issue)+" · Email "+Number(c.thread):"Email "+Number(c.thread);
+    const summary=el.querySelector("summary");
+    const title="<b>"+caption+"</b><small>"+fmt(c.calls)+" replies from model</small><small>"+fmt(c.output)+" output tokens</small>";
+    if(summary.innerHTML!==title)summary.innerHTML=title;
+    const agents=Object.entries(c.agents);
+    const rows=[...agents,["Total",Object.fromEntries(fields.map(k=>[k,agents.reduce((s,[,v])=>s+v[k],0)]))]];
+    el.querySelector(".scroll").innerHTML="<table><tr><th>Agent</th><th>Calls</th><th>Fresh input</th><th>Cache read</th><th>Cache write</th><th>Output</th></tr>"+rows.map(([key,v])=>"<tr><td>"+(key==="Total"?"Total":key==="relay-engineer"?"Engineering":key==="dispatch-support"?"Support":key.replace(/^relay-/,"").replace(/[^a-z]/g,"").toUpperCase())+"</td>"+fields.map(k=>"<td>"+fmt(v[k])+"</td>").join("")+"</tr>").join("")+"</table>";
+    el.querySelector("p").innerHTML=(c.issue?'<a href="http://127.0.0.1:4292/#DM-'+Number(c.issue)+'">View ticket</a> · ':"")+(c.attempts?fmt(c.attempts)+" / "+fmt(l.case)+" call attempts · "+fmt(c.output)+" / "+fmt(l.output)+" output tokens":"Recorded before budget tracking or awaiting first call");
+  }
+}
+async function refresh(){
+  try{
+    const res=await fetch("/api/usage");
+    if(res.status===503){$("state").textContent="Usage temporarily busy · retrying";return}
+    if(!res.ok)throw Error("Usage unavailable");
+    render(await res.json());
+  }catch{$("state").textContent="Disconnected · retrying"}
+  finally{setTimeout(refresh,4000)}
+}
+refresh();
+</script></body></html>

@@ -48,7 +48,7 @@ export function searcher(db: Database, tx: Tx) {
     return row === null ? null : toEvent(row);
   };
   const within = (query: SaidQuery): { clause: string; values: string[] } => {
-    const bounds: [string, string | undefined][] = [["e.at >= ?", query.since], ["e.at < ?", query.until]];
+    const bounds: [string, string | undefined][] = [["e.session_id = ?", query.sessionId], ["e.at >= ?", query.since], ["e.at < ?", query.until]];
     const used = bounds.filter((bound): bound is [string, string] => bound[1] !== undefined);
     const clause = used.map(([each]) => ` AND ${each}`).join("");
     return { clause, values: used.map(([, value]) => value) };

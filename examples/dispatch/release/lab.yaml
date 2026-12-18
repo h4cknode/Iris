@@ -1,0 +1,8 @@
+services:
+  setup:
+    image: iris-dispatch-worker:base
+  orders:
+    image: iris-dispatch-worker:base
+  warehouse:
+    image: iris-dispatch-worker:base
+    command: ["broken.js"]

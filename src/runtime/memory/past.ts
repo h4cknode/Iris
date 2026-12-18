@@ -17,7 +17,7 @@ const NEAR = 160;
 const TOPIC = 8_000;
 
 /** The tool an agent looks into its topics and its earlier conversations with. */
-export function recallTool(log: Log, agent: Agent, stores: Stores): Tool {
+export function recallTool(log: Log, agent: Agent, stores: Stores, sessionId?: string): Tool {
   function who(event: Event): string {
     if (event.kind === "out") return "you";
     return event.type === "message" ? "the person" : event.type;
@@ -65,8 +65,10 @@ export function recallTool(log: Log, agent: Agent, stores: Stores): Tool {
       additionalProperties: false,
     },
     async run(input) {
+      if (agent.isolation && !sessionId) throw Error("Missing isolated session");
       const conversation = String(input.conversation ?? "").trim();
       if (conversation !== "") {
+        if (sessionId && conversation !== sessionId) throw Error("Only the current conversation is available.");
         const events = log.events({ agentId: agent.id, sessionId: conversation });
         const said = events.filter((event) => event.kind !== "step");
         if (said.length === 0) {
@@ -93,7 +95,7 @@ export function recallTool(log: Log, agent: Agent, stores: Stores): Tool {
         return (since === undefined || day >= since) && (until === undefined || day <= until);
       };
       const kept = ranked(stores.pieces().filter(inDays), words, skip + FOUND).slice(skip);
-      const said = distinct(log.search({ agentId: agent.id, words, limit: FOUND * 3, offset: skip,
+      const said = distinct(log.search({ agentId: agent.id, sessionId, words, limit: FOUND * 3, offset: skip,
         since: since === undefined ? undefined : momentOf(since, 0),
         until: until === undefined ? undefined : momentOf(until, 1) })).slice(0, FOUND);
       if (kept.length === 0 && said.length === 0) {

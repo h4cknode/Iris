@@ -16,7 +16,7 @@ const more = (id, list) => {
     changed();
   };
   const left = list.length - (shown.get(id) ?? PAGE);
-  const label = `Mostra altre ${Math.min(PAGE, left)} righe`;
+  const label = `Show ${Math.min(PAGE, left)} more rows`;
   return left > 0 ? h("button", { class: "ghost", onclick: grow }, label) : "";
 };
 
@@ -39,43 +39,45 @@ function count(n, glyph, cls, title) {
 
 function runHead(run, open) {
   const [label, tone] = STATUS[run.status];
-  const took = run.status === "on" ? "in corso" : lasted((run.end ?? run.start) - run.start);
+  const took = run.status === "on" ? "running" : lasted((run.end ?? run.start) - run.start);
   const toggle = () => {
-    if (!state.open.delete(run.key)) state.open.add(run.key);
+    const exceptions = narrowed() ? state.collapsed : state.open;
+    if (!exceptions.delete(run.key)) exceptions.add(run.key);
     changed();
   };
   const who = state.agents.length > 1 ? h("b", { class: "runwho" }, run.agent) : "";
-  const retry = run.retry ? h("span", { class: "tag" }, "nuovo tentativo") : "";
-  return h("button", { class: "runhead", "aria-expanded": String(open), onclick: toggle },
+  const retry = run.retry ? h("span", { class: "tag" }, "retry") : "";
+  return h("button", { class: "runhead", title: run.title, "aria-expanded": String(open), onclick: toggle },
     h("i", { class: `dot t-${tone}` }),
     h("span", { class: "time" }, hm(run.start)),
     h("span", { class: "runtitle" }, who, retry, run.title),
     h("span", { class: "runmeta" },
-      count(run.cmds, "cmd", "k-cmd", "comandi"),
-      count(run.tools, "tool", "k-tool", "chiamate ai tool"),
-      count(run.toolErrors, "fail", "t-warn", "comandi o tool con errore"),
+      count(run.cmds, "cmd", "k-cmd", "commands"),
+      count(run.tools, "tool", "k-tool", "tool calls"),
       h("span", {}, took)),
-    h("span", { class: `pill t-${tone}` }, label),
+    h("span", { class: "outcome" },
+      count(run.toolErrors, "fail", "t-warn", "failed commands or tools"),
+      h("span", { class: `pill t-${tone}` }, label)),
     h("span", { class: "chev" }, icon("chev")));
 }
 
 function streak(entry) {
   const show = () => setFilter({ cause: entry.why, kinds: new Set(), status: "" });
-  const times = `${entry.n} run di fila`;
+  const times = `${entry.n} consecutive runs`;
   return h("article", { class: "run s-ko" },
-    h("button", { class: "runhead", onclick: show, title: "Mostra questi run uno per uno" },
+    h("button", { class: "runhead", onclick: show, title: "Show individual runs" },
       h("i", { class: "dot t-bad" }),
       h("span", { class: "time" }, hm(entry.to)),
       h("span", { class: "runtitle" }, reasonOf(badOf(entry.run))),
-      h("span", { class: "runmeta" }, h("span", {}, `dalle ${hm(entry.from)}`)),
+      h("span", { class: "runmeta" }, h("span", {}, `since ${hm(entry.from)}`)),
       h("span", { class: "pill t-bad" }, times),
       h("span", { class: "chev" }, icon("chev"))));
 }
 
 /** Everything the agents did, run by run. Runs that fail in a row for one reason are one row. */
 export const activity = {
-  type: "activity", title: "Attività", w: 8, h: 6,
-  about: "Il registro run per run: apri un run per vederne i passi, apri un passo per il dettaglio.",
+  type: "activity", title: "Activity", w: 8, h: 6,
+  about: "Open a run to see its steps. Select any step for details.",
   draw(body, { view, pick }, opt, setOpt, id) {
     const keys = [];
     const seen = new Set();
@@ -110,7 +112,7 @@ export const activity = {
         continue;
       }
       const run = entry.run;
-      const open = narrow || state.open.has(run.key);
+      const open = narrow ? !state.collapsed.has(run.key) : state.open.has(run.key);
       const article = h(
         "article",
         { class: `run s-${run.status} ${open ? "open" : ""}` },
@@ -119,17 +121,18 @@ export const activity = {
       if (open) {
         const { steps, longest } = stepsOf(run, view, (op) => matches(op, view));
         const hidden = run.ops.length - steps.length;
-        const left = `${many(hidden, "passo nascosto", "passi nascosti")} dai filtri.`;
+        const left = `${many(hidden, "step hidden", "steps hidden")} by filters.`;
         const note = hidden > 0 && narrow ? h("p", { class: "hint" }, left) : "";
-        article.append(h("div", { class: "steps" }, steps.map((op) => opRow(op, view, pick, longest)), note));
+        const rows = steps.map((op) => opRow(op, view, pick, longest));
+        article.append(h("div", { class: "steps" }, rows, note));
       }
       out.push(article);
     }
     if (out.length === 0) out.push(h(
       "p",
       { class: "empty" },
-      h("b", {}, "Niente da mostrare"),
-      "Nessuna operazione passa i filtri in questo periodo.",
+      h("b", {}, "Nothing to show"),
+      "No operations match the filters in this period.",
     ));
     body.replaceChildren(h("div", { class: "log" }, out, more(id, list)));
   },
@@ -143,28 +146,28 @@ function bubble(op, view, pick) {
   const work = run.cmds + run.tools;
   const link = mine ? "" : h("button", {
     class: "link", onclick: () => setFilter({ run: run.key, kinds: new Set(), status: "", cause: "" }),
-  }, work === 0 ? "vedi il run" : `${many(work, "operazione", "operazioni")} per arrivarci`);
-  const who = mine ? `tu${op.via ? ` · ${op.via}` : ""}` : op.agent;
+  }, work === 0 ? "view run" : `${many(work, "operation", "operations")} before this reply`);
+  const who = mine ? `You${op.via ? ` · ${op.via}` : ""}` : op.agent;
   const notes = [
     who,
     hm(op.t),
-    op.unasked ? "di sua iniziativa" : "",
-    op.kind === "question" ? "ti chiede" : "",
+    op.unasked ? "proactive" : "",
+    op.kind === "question" ? "asks you" : "",
   ];
-  const waits = view.asking.has(op.id) ? h("span", { class: "tag warn" }, "aspetta risposta") : "";
-  const state_ = op.state === "failed" ? h("span", { class: "tag bad" }, "non lavorato") : "";
+  const waits = view.asking.has(op.id) ? h("span", { class: "tag warn" }, "waiting for reply") : "";
+  const state_ = op.state === "failed" ? h("span", { class: "tag bad" }, "unprocessed") : "";
   return h("div", { class: `said ${mine ? "me" : "it"} ${op.kind === "question" ? "ask" : ""}` },
     h("div", { class: "bubble", role: "button", tabindex: "0", onclick: () => pick(op.id) },
-      drawData(op.text || "(senza testo)", kindOf(op.text, true)),
-      op.more > 0 ? h("p", { class: "hint" }, "Continua: apri per leggere tutto.") : ""),
+      drawData(op.text || "(no text)", kindOf(op.text, true)),
+      op.more > 0 ? h("p", { class: "hint" }, "Open to read the full message.") : ""),
     h("div", { class: "under" },
       notes.filter(Boolean).join(" · "), waits, state_, link ? " · " : "", link));
 }
 
 /** What the person and the agent wrote to each other, oldest first, each with the run behind it. */
 export const conversation = {
-  type: "conversation", title: "Conversazione", w: 6, h: 6,
-  about: "I tuoi messaggi e le risposte dell'agente, in ordine, con il lavoro fatto per ogni risposta.",
+  type: "conversation", title: "Conversation", w: 6, h: 6,
+  about: "Your messages and replies in order, including the work behind each reply.",
   draw(body, { view, pick }, opt, setOpt, id) {
     const f = state.filter;
     const q = f.q.toLowerCase();
@@ -176,8 +179,8 @@ export const conversation = {
       body.replaceChildren(h(
         "p",
         { class: "empty" },
-        h("b", {}, "Nessun messaggio"),
-        "In questo periodo non vi siete scritti.",
+        h("b", {}, "No messages"),
+        "No messages exchanged in this period.",
       ));
       return;
     }

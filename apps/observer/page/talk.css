@@ -2,7 +2,7 @@
 .chat {
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 16px;
 }
 
 .chat .day {
@@ -21,10 +21,10 @@
 }
 
 .bubble {
-  background: var(--sunk);
+  background: transparent;
   border: 1px solid transparent;
   border-radius: 14px 14px 14px 4px;
-  padding: 8px 13px;
+  padding: 2px 0;
   max-width: 88%;
   max-height: 260px;
   overflow: hidden auto;
@@ -32,12 +32,14 @@
 }
 
 .said.me .bubble {
-  background: color-mix(in srgb, var(--accent) 16%, var(--surface));
-  border-radius: 14px 14px 4px 14px;
+  background: color-mix(in srgb, var(--accent) 9%, var(--surface));
+  border-radius: 12px 12px 4px 12px;
+  padding: 9px 13px;
 }
 
 .said.ask .bubble {
   border-color: var(--warn);
+  padding: 9px 13px;
 }
 
 .under {

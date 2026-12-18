@@ -20,17 +20,17 @@ function ranked(name, n, most, note, onclick, tone = "") {
 
 /** What failed in the period, grouped by reason, the most frequent first. */
 export const problems = {
-  type: "problems", title: "Problemi per causa", w: 4, h: 4,
-  about: "Ciò che è fallito, raggruppato per motivo: quante volte, da quando, l'ultima volta.",
+  type: "problems", title: "Issues by cause", w: 4, h: 4,
+  about: "Failures grouped by reason, with frequency and first and last occurrence.",
   draw(body, { view }) {
     const causes = view.causes.filter((entry) => inAgents(entry.last));
     if (causes.length === 0) {
-      body.replaceChildren(empty("Nessun problema", "Niente è fallito in questo periodo."));
+      body.replaceChildren(empty("No issues", "Nothing failed in this period."));
       return;
     }
     const most = causes[0].n;
     body.replaceChildren(h("div", { class: "ranks" }, causes.map((entry) => {
-      const note = `da ${stamp(entry.first.t)} · ultima ${ago(view.now - entry.last.t)} fa`;
+      const note = `since ${stamp(entry.first.t)} · last ${ago(view.now - entry.last.t)} ago`;
       const show = () => setFilter({ cause: entry.cause, kinds: new Set(), status: "" });
       return ranked(reasonOf(entry.last), entry.n, most, note, show, "bad");
     })));
@@ -45,8 +45,8 @@ function median(values) {
 
 /** Which tools were used most, how often each failed, and how long one usually takes. */
 export const tools = {
-  type: "tools", title: "Tool più usati", w: 4, h: 4,
-  about: "I tool chiamati nel periodo: quante volte, quanti errori, la durata tipica.",
+  type: "tools", title: "Top tools", w: 4, h: 4,
+  about: "Tool calls, errors and typical duration in this period.",
   draw(body, { view }) {
     const found = new Map();
     for (const op of view.scope) {
@@ -61,13 +61,13 @@ export const tools = {
     }
     const list = [...found.values()].sort((a, b) => b.n - a.n);
     if (list.length === 0) {
-      body.replaceChildren(empty("Nessun tool", "Nessun tool è stato chiamato in questo periodo."));
+      body.replaceChildren(empty("No tools", "No tools were called in this period."));
       return;
     }
     body.replaceChildren(h("div", { class: "ranks" }, list.map((entry) => {
       const typical = median(entry.took);
-      const errors = entry.bad === 0 ? "nessun errore" : many(entry.bad, "errore", "errori");
-      const note = `${errors}${typical === undefined ? "" : ` · di solito ${lasted(typical)}`}`;
+      const errors = entry.bad === 0 ? "no errors" : many(entry.bad, "error", "errors");
+      const note = `${errors}${typical === undefined ? "" : ` · typically ${lasted(typical)}`}`;
       const kinds = new Set([entry.shell ? "cmd" : "tool"]);
       const show = () => setFilter({ kinds, q: entry.shell ? "" : entry.name, status: "", cause: "" });
       return ranked(entry.name, entry.n, list[0].n, note, show, entry.bad > 0 ? "warn" : "");
@@ -77,19 +77,19 @@ export const tools = {
 
 /** The commands run in a shell, newest first, whatever the kinds chosen above. */
 export const commands = {
-  type: "commands", title: "Comandi eseguiti", w: 6, h: 4,
-  about: "Gli ultimi comandi di shell, con esito e durata. Un clic apre comando e risultato.",
+  type: "commands", title: "Commands executed", w: 6, h: 4,
+  about: "Recent shell commands with status and duration. Click to see the command and result.",
   draw(body, { view, pick }) {
     const q = state.filter.q.toLowerCase();
     const has = (op) => q === "" || op.text.toLowerCase().includes(q);
     const list = view.scope.filter((op) => op.kind === "shell" && inAgents(op) && has(op));
     if (list.length === 0) {
-      body.replaceChildren(empty("Nessun comando", "Nessun comando di shell in questo periodo."));
+      body.replaceChildren(empty("No commands", "No shell commands in this period."));
       return;
     }
     const first = list.slice(0, 80);
     const longest = Math.max(0, ...first.map((op) => tookOf(op) ?? 0));
-    const cut = `Mostrati gli ultimi 80 di ${list.length}: restringi il periodo o cerca.`;
+    const cut = `Showing the last 80 of ${list.length}. Narrow the time range or search.`;
     const rest = list.length > first.length ? h("p", { class: "hint" }, cut) : "";
     body.replaceChildren(h(
       "div",
@@ -102,8 +102,8 @@ export const commands = {
 
 /** New tokens spent across the period, in equal steps of time. */
 export const tokens = {
-  type: "tokens", title: "Token nel tempo", w: 6, h: 3,
-  about: "I token nuovi spesi nel periodo, a intervalli uguali. Quelli riletti dalla cache sono a parte.",
+  type: "tokens", title: "Token usage", w: 6, h: 3,
+  about: "New tokens per interval. Cached tokens are counted separately.",
   draw(body, { view }) {
     const steps = 32;
     const width = view.to - view.from;
@@ -115,12 +115,12 @@ export const tokens = {
     const most = Math.max(1, ...sums);
     const bars = sums.map((n, at) => {
       const from = view.from + (width / steps) * at;
-      const title = `${stamp(from)} – ${hm(from + width / steps)}: ${big(n)} token nuovi`;
+      const title = `${stamp(from)} – ${hm(from + width / steps)}: ${big(n)} new tokens`;
       return h("i", { title, style: `height:${n === 0 ? 0 : Math.max(3, Math.round((n / most) * 100))}%` });
     });
     const total = tokensOf(scope);
-    const sum = `${big(total.fresh)} nuovi · ${big(total.cached)} riletti dalla cache`;
-    const said = `${sum} · il picco è ${big(most)} per intervallo`;
+    const sum = `${big(total.fresh)} new · ${big(total.cached)} cached`;
+    const said = `${sum} · peak of ${big(most)} per interval`;
     body.replaceChildren(h("div", { class: "chart" }, h("div", { class: "bars" }, bars),
       h("div", { class: "axis" }, h("span", {}, stamp(view.from)), h("span", {}, stamp(view.to))),
       h("small", {}, said)));
@@ -129,25 +129,25 @@ export const tokens = {
 
 /** The timers that are still due, the next first. They are read from the log, not from the period. */
 export const timers = {
-  type: "timers", title: "Prossimi timer", w: 4, h: 4,
-  about: "I timer ancora in programma, dal più vicino: quando scattano e se si ripetono.",
+  type: "timers", title: "Upcoming timers", w: 4, h: 4,
+  about: "Scheduled timers, next due first, with repeat intervals.",
   draw(body, { view }) {
     const list = state.timers.filter(inAgents);
     if (list.length === 0) {
-      body.replaceChildren(empty("Nessun timer", "Nessun timer è in programma."));
+      body.replaceChildren(empty("No timers", "No timers scheduled."));
       return;
     }
     body.replaceChildren(h("div", { class: "timers" }, list.map((timer) => {
       const late = !timer.paused && timer.due < view.now;
-      const when = timer.paused ? "in pausa"
-        : late ? `in ritardo di ${ago(view.now - timer.due)}` : until(timer.due - view.now);
+      const when = timer.paused ? "paused"
+        : late ? `overdue by ${ago(view.now - timer.due)}` : until(timer.due - view.now);
       return h("div", { class: `timer ${late ? "late" : ""}`, title: timer.text },
         h("b", {}, when), h("small", {}, stamp(timer.due)),
         h("span", { class: "ttext" }, firstLine(timer.text, 160)),
         h("span", { class: "tags" }, timer.again ? h("span", { class: "tag" }, rhythmOf(timer.again)) : h(
           "span",
           { class: "tag" },
-          "una volta",
+          "once",
         ),
           state.agents.length > 1 ? h("span", { class: "tag" }, timer.agent) : ""));
     })));
@@ -156,13 +156,13 @@ export const timers = {
 
 /** The programs that send signals: how often each woke an agent, and how often for nothing. */
 export const sources = {
-  type: "sources", title: "Segnali per fonte", w: 4, h: 4,
-  about: "I programmi che svegliano l'agente: quante volte, e quante senza che avesse niente da dire.",
+  type: "sources", title: "Signals by source", w: 4, h: 4,
+  about: "How often each program woke an agent and how many runs ended without a reply.",
   draw(body, { view }) {
     const found = new Map();
     for (const op of view.scope) {
       if (op.kind !== "news" || !inAgents(op)) continue;
-      const name = op.from ?? "senza fonte";
+      const name = op.from ?? "unknown source";
       const entry = found.get(name) ?? { name, n: 0, quiet: 0, bad: 0 };
       entry.n += 1;
       if (view.runs.get(op.run || `alone:${op.id}`).status === "quiet") entry.quiet += 1;
@@ -171,11 +171,11 @@ export const sources = {
     }
     const list = [...found.values()].sort((a, b) => b.n - a.n);
     if (list.length === 0) {
-      body.replaceChildren(empty("Nessun segnale", "Nessun programma ha mandato segnali in questo periodo."));
+      body.replaceChildren(empty("No signals", "No signals received in this period."));
       return;
     }
     body.replaceChildren(h("div", { class: "ranks" }, list.map((entry) => {
-      const note = `${entry.quiet} senza seguito${entry.bad > 0 ? ` · ${entry.bad} non lavorati` : ""}`;
+      const note = `${entry.quiet} silent${entry.bad > 0 ? ` · ${entry.bad} unprocessed` : ""}`;
       const show = () => setFilter({
         kinds: new Set(["news"]),
         q: entry.name,

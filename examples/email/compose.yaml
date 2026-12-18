@@ -1,0 +1,191 @@
+name: iris-relay
+x-hardened: &locked
+  read_only: true
+  cap_drop: [ALL]
+  security_opt: [no-new-privileges:true]
+  pids_limit: 96
+  mem_limit: 512m
+  cpus: 1
+  tmpfs: ["/tmp:rw,noexec,nosuid,nodev,size=128m"]
+
+x-export: &export
+  <<: *locked
+  image: oven/bun:1.4.2@sha256:9114c058aeae42162ee16dd5084b95fe9473970bb6bcb5b232ab1630f0546895
+  user: bun
+  entrypoint: ["bun","/runtime/worker.js"]
+  networks: [execution]
+  volumes: ["./runtime:/runtime:ro","./source:/source:ro","releases:/releases:ro"]
+  logging: {driver: json-file, options: {max-size: 2m, max-file: '2'}}
+
+services:
+  preview:
+    <<: *export
+    environment: {ROLE: preview}
+  relay:
+    <<: *export
+    environment: {ROLE: live}
+  export-router:
+    <<: *locked
+    image: oven/bun:1.4.2@sha256:9114c058aeae42162ee16dd5084b95fe9473970bb6bcb5b232ab1630f0546895
+    user: bun
+    entrypoint: ["bun","/runtime/router.js"]
+    networks: [shipments, execution]
+    volumes: ["./runtime:/runtime:ro"]
+
+  erp:
+    <<: *locked
+    image: oven/bun:1.4.2@sha256:9114c058aeae42162ee16dd5084b95fe9473970bb6bcb5b232ab1630f0546895
+    user: bun
+    entrypoint: ["bun","/app/erp/server.js"]
+    volumes: ["./source:/app:ro"]
+    networks: [shipments, execution]
+    logging: {driver: json-file, options: {max-size: 2m, max-file: '2'}}
+    healthcheck:
+      test: ["CMD","bun","-e","if(!(await fetch('http://127.0.0.1:8080/health')).ok)process.exit(1)"]
+      interval: 5s
+      timeout: 3s
+      retries: 8
+
+  mail:
+    build: mail
+    image: iris-relay-mail:local
+    hostname: mail.iris.test
+    networks: [inbox]
+    environment:
+      ALICE_PASS: ${ALICE_PASS}
+      BEN_PASS: ${BEN_PASS}
+      SUPPORT_PASS: ${SUPPORT_PASS}
+    volumes: [maildir:/mail, spool:/var/spool/postfix]
+    logging: {driver: json-file, options: {max-size: 2m, max-file: '2'}}
+    mem_limit: 256m
+    pids_limit: 100
+    healthcheck:
+      test: ["CMD-SHELL","doveadm service status imap >/dev/null && postfix status"]
+      interval: 20s
+      timeout: 4s
+      retries: 20
+
+  webmail:
+    image: roundcube/roundcubemail:1.6.x-apache@sha256:6792e1ed8f40a84c2b98e19d5b6b86ff1d6a5118e9ffc1ee64fb0912962946ca
+    networks: [inbox]
+    depends_on:
+      mail: {condition: service_healthy}
+    environment:
+      ROUNDCUBEMAIL_DB_TYPE: sqlite
+      ROUNDCUBEMAIL_DEFAULT_HOST: mail
+      ROUNDCUBEMAIL_DEFAULT_PORT: 143
+      ROUNDCUBEMAIL_SMTP_SERVER: mail
+      ROUNDCUBEMAIL_SMTP_PORT: 25
+      ROUNDCUBEMAIL_USERNAME_DOMAIN: iris.test
+      ROUNDCUBEMAIL_PLUGINS: archive,zipdownload
+      ROUNDCUBEMAIL_SKIN: elastic
+    volumes: [webdata:/var/roundcube/db]
+    mem_limit: 384m
+    pids_limit: 64
+
+  gateway:
+    <<: *locked
+    image: oven/bun:1.4.2@sha256:9114c058aeae42162ee16dd5084b95fe9473970bb6bcb5b232ab1630f0546895
+    user: bun
+    entrypoint: ["bun","/gateway/server.js"]
+    volumes: ["./gateway:/gateway:ro"]
+    networks: [inbox, edge, desk]
+    ports: ["127.0.0.1:4290:4290","127.0.0.1:4291:4291","127.0.0.1:4292:4292"]
+
+  tickets-db:
+    image: postgres:17-alpine@sha256:84962f84a57fd2e6333de040999ad81cb6497e10bbf428579955fec06c5db325
+    user: "70:70"
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    mem_limit: 384m
+    pids_limit: 100
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,nodev,size=64m
+      - /var/run/postgresql:rw,nosuid,nodev,uid=70,gid=70
+    networks: [database]
+    environment:
+      POSTGRES_DB: engineering
+      POSTGRES_PASSWORD: ${TICKET_ADMIN}
+      TICKET_APP_PASSWORD: ${TICKET_APP}
+      POSTGRES_INITDB_ARGS: --auth-host=scram-sha-256
+    volumes:
+      - issues:/var/lib/postgresql/data
+      - ./tickets/init.sql:/docker-entrypoint-initdb.d/init.sql:ro
+      - ./tickets/receipts.sql:/docker-entrypoint-initdb.d/receipts.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL","pg_isready -h 127.0.0.1 -U postgres -d engineering"]
+      interval: 3s
+      timeout: 4s
+      retries: 20
+
+  tickets:
+    <<: *locked
+    image: oven/bun:1.4.2@sha256:9114c058aeae42162ee16dd5084b95fe9473970bb6bcb5b232ab1630f0546895
+    user: bun
+    entrypoint: ["bun","/app/server.js"]
+    networks: [desk, database]
+    volumes: ["./tickets:/app:ro"]
+    environment:
+      TICKET_APP: ${TICKET_APP}
+      TICKET_TOKEN: ${TICKET_TOKEN}
+    depends_on:
+      tickets-db: {condition: service_healthy}
+
+  provider:
+    <<: *locked
+    build: {context: ../.., dockerfile: examples/email/Dockerfile, target: provider}
+    image: iris-relay-provider:local
+    networks: [model, outbound]
+    user: "${AUTH_UID}:${AUTH_GID}"
+    environment:
+      EXTENSION_DIR: /auth
+      MODEL_WINDOW_MS: "3600000"
+      MODEL_LIMIT: "60"
+    volumes:
+      - type: bind
+        source: ${IRIS_HOME:-${HOME}/.iris}/models/claude-code
+        target: /auth
+        read_only: true
+        bind: {create_host_path: false}
+
+  iris:
+    <<: *locked
+    build: {context: ../.., dockerfile: examples/email/Dockerfile}
+    image: iris-relay:local
+    networks: [inbox, model, desk, shipments]
+    environment:
+      TICKET_TOKEN: ${TICKET_TOKEN}
+      HOME: /tmp
+      IRIS_HOME: /tmp/iris
+      DESK_HOURLY_CALLS: ${DESK_HOURLY_CALLS:-60}
+      DESK_CASE_CALLS: ${DESK_CASE_CALLS:-40}
+      DESK_CASE_OUTPUT: ${DESK_CASE_OUTPUT:-20000}
+      SUPPORT_PASS: ${SUPPORT_PASS}
+    depends_on:
+      mail: {condition: service_healthy}
+      erp: {condition: service_healthy}
+      provider: {condition: service_started}
+      tickets: {condition: service_started}
+    volumes:
+      - ./knowledge.md:/guide.md:ro
+      - ./source:/source:ro
+      - state:/state
+      - releases:/releases
+
+networks:
+  execution: {internal: true}
+  shipments: {internal: true}
+  desk: {internal: true}
+  database: {internal: true}
+  inbox: {internal: true}
+  model: {internal: true}
+  outbound: {}
+  edge: {}
+volumes:
+  maildir: {}
+  spool: {}
+  webdata: {}
+  state: {}
+  issues: {}
+  releases: {}

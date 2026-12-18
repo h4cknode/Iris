@@ -1,0 +1,4 @@
+services:
+  warehouse:
+    image: ${RELEASE_IMAGE:?expected immutable warehouse release}
+    command: ["${WORKER_COMMAND:-warehouse.js}"]

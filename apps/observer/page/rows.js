@@ -6,24 +6,24 @@ import { state } from "./store.js";
 
 /** The groups of kinds: what they are called, and the colour each is drawn in. */
 export const KINDS = {
-  cmd: { label: "Comandi", one: "Comando" },
-  tool: { label: "Tool", one: "Tool" },
-  msg: { label: "Messaggi", one: "Messaggio" },
-  ask: { label: "Domande a te", one: "Domanda a te" },
-  timer: { label: "Timer", one: "Timer" },
-  news: { label: "Segnali", one: "Segnale" },
-  note: { label: "Note", one: "Nota dell'agente" },
-  fail: { label: "Run falliti", one: "Run fallito" },
+  cmd: { label: "Commands", one: "Command" },
+  tool: { label: "Tools", one: "Tool" },
+  msg: { label: "Messages", one: "Message" },
+  ask: { label: "Questions", one: "Question" },
+  timer: { label: "Timers", one: "Timer" },
+  news: { label: "Signals", one: "Signal" },
+  note: { label: "Notes", one: "Agent note" },
+  fail: { label: "Failed runs", one: "Failed run" },
 };
 
 /** How a run went, in words and in a tone the stylesheet colours. */
 export const STATUS = {
-  on: ["In corso", "live"],
-  wait: ["Aspetta te", "warn"],
-  ko: ["Fallito", "bad"],
-  queued: ["In coda", "warn"],
-  quiet: ["Silenzioso", "mute"],
-  ok: ["Riuscito", "good"],
+  on: ["Running", "live"],
+  wait: ["Needs you", "warn"],
+  ko: ["Failed", "bad"],
+  queued: ["Queued", "warn"],
+  quiet: ["Silent", "mute"],
+  ok: ["Succeeded", "good"],
 };
 
 /** How one operation ended: going, wait, ko, none (no result in the log) or ok. */
@@ -74,34 +74,34 @@ export function words(op) {
   if (op.kind === "message_in") return h(
     "span",
     { class: "prose" },
-    tag(op.via ? `tu · ${op.via}` : "tu", "me"),
+    tag(op.via ? `You · ${op.via}` : "You", "me"),
     line,
   );
-  if (op.kind === "mail_in") return h("span", { class: "prose" }, tag("da un altro agente"), line);
+  if (op.kind === "mail_in") return h("span", { class: "prose" }, tag("from another agent"), line);
   if (op.kind === "message_out") {
-    const own = op.unasked ? tag("di sua iniziativa") : "";
+    const own = op.unasked ? tag("proactive") : "";
     return h("span", { class: "prose" }, tag(op.agent, "it"), own, line);
   }
-  if (op.kind === "question") return h("span", { class: "prose" }, tag("ti chiede", "warn"), line);
+  if (op.kind === "question") return h("span", { class: "prose" }, tag("asks you", "warn"), line);
   if (op.kind === "timer") return h(
     "span",
     { class: "prose" },
     line,
     op.again ? tag(rhythmOf(op.again)) : "",
   );
-  if (op.kind === "news") return h("span", { class: "prose" }, tag(op.from ?? "segnale"), gist(op.text, 220));
+  if (op.kind === "news") return h("span", { class: "prose" }, tag(op.from ?? "signal"), gist(op.text, 220));
   if (op.kind === "said") return h("span", { class: "prose note" }, line);
-  if (op.kind === "failure") return h("span", { class: "errline" }, line || "Run fallito");
-  if (op.kind === "stop") return h("span", { class: "prose" }, "Fermato dalla persona");
-  return h("span", { class: "prose note" }, "Conversazione riassunta: da qui l'agente riparte dal riassunto");
+  if (op.kind === "failure") return h("span", { class: "errline" }, line || "Failed run");
+  if (op.kind === "stop") return h("span", { class: "prose" }, "Stopped by user");
+  return h("span", { class: "prose note" }, "Conversation summarized. The agent continues from here.");
 }
 
 function tail(op, status, longest) {
-  if (status === "going") return h("span", { class: "tail live" }, h("i", { class: "spin" }), "in corso");
-  if (status === "wait") return h("span", { class: "tail warn" }, "aspetta te");
-  if (status === "none") return h("span", { class: "tail" }, "senza risultato");
+  if (status === "going") return h("span", { class: "tail live" }, h("i", { class: "spin" }), "running");
+  if (status === "wait") return h("span", { class: "tail warn" }, "needs you");
+  if (status === "none") return h("span", { class: "tail" }, "no result");
   const took = tookOf(op);
-  const wrong = took === undefined ? "fallito" : `errore · ${lasted(took)}`;
+  const wrong = took === undefined ? "failed" : `error · ${lasted(took)}`;
   const text = status === "ko" ? wrong : lasted(took);
   // The bar says how this call compares with the slowest one beside it.
   const width = took === undefined || longest <= 0 ? 0 : Math.max(3, Math.round((took / longest) * 64));

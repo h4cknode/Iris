@@ -1,0 +1,34 @@
+1
+00:00:00,200 --> 00:00:05,300
+A store cannot process 12 of 48 requests.
+An alert wakes Iris.
+
+2
+00:00:05,600 --> 00:00:11,800
+Iris groups retries by request ID.
+48 error messages point to 12 failures.
+
+3
+00:00:12,100 --> 00:00:17,300
+Iris opens one ticket. European orders
+still use a retired pricing service.
+
+4
+00:00:17,600 --> 00:00:23,300
+Iris updates the route and writes a test
+to catch the same problem in the future.
+
+5
+00:00:23,600 --> 00:00:28,800
+The test catches the original error.
+All three regions pass after the fix.
+
+6
+00:00:29,100 --> 00:00:35,300
+The local system checks four requests,
+then repeats all 48. Every request passes.
+
+7
+00:00:35,600 --> 00:00:40,800
+Iris checks the results and closes
+the ticket. No one had to start a chat.

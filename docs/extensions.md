@@ -234,6 +234,12 @@ whatever a program does. Twenty-six tools read what a day of work needs.
 - **What a pull request or a commit changes in a file** is worked out here from the two
   versions (`diff.ts`): the service hands over the versions, not their differences.
 
+### Session-scoped tools
+
+To offer an extension tool exclusively to isolated agents, mark its manifest entry `"sessionScoped": true` and explicitly assign `extension/<extension>/<tool>` to the agent. The child process receives `IRIS_TOOL_SCOPE` as JSON containing `agentId`, `sessionId`, `runId`, `customerId`, `ticketId` and `requestId`. Standard input contains the model's arguments. Keep routing and authorization fields out of the tool schema.
+
+Verify the binding against your own records before each action, including reads. Derive recipients from those records. Reject missing or mismatched scope, limit credentials and keep evidence specific to the run. This is a contract with trusted extension code. Iris does not sandbox an extension's process or filter its output by customer. See [the mail connector](../examples/email/handoff.js).
+
 ## Model Providers
 
 `models/` · `src/runtime/extensions/` · `iris.ts`

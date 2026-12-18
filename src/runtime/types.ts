@@ -8,8 +8,14 @@
 
 // ── Vocabulary ──────────────────────────────────────────────────────────────
 
+/** Supplied by trusted adapters, never parsed from prompt text or tool arguments. */
+export type SessionScope = { customerId: string; ticketId: string; requestId: string };
+export type ToolScope = SessionScope & { agentId: string; sessionId: string; runId: string };
+
 /** A durable identity. It owns an inbox, timers, memory and an outbox. */
 export type Agent = {
+  /** Immutable. Scoped agents accept only customer/ticket addressed program notifications. */
+  isolation?: "session";
   id: string;
   /** Unique and human-chosen: how people and channels address the agent. */
   name: string;
@@ -39,6 +45,7 @@ export type Profile = "ask" | "build" | "full-access";
 
 /** Settings supplied by the person creating an agent. */
 export type AgentDraft = Pick<Agent, "name" | "mission" | "workspace"> & {
+  isolation?: "session";
   profile?: Profile;
   toolAssignments?: readonly string[];
 };
@@ -459,6 +466,7 @@ export type EventQuery = {
  * between, as the log writes a moment. `offset` passes over that many of the best results.
  */
 export type SaidQuery = {
+  sessionId?: string;
   agentId: string;
   words: readonly string[];
   since?: string;
@@ -921,7 +929,7 @@ export type Memory = {
   /** The folder that holds this agent's memory. */
   folder(agent: Agent): string;
   /** The facts, notes and open tasks kept by this agent. */
-  recall(agent: Agent): string;
+  recall(agent: Agent, sessionId?: string): string;
   /** The last things the agent told the person, so that a new conversation does not repeat them. */
   said(agent: Agent): Said[];
   /**
@@ -1197,7 +1205,7 @@ export type Extensions = {
   unset(extension: string, setting: string): void;
   logout(extension: string): Promise<void>;
   /** The tools the extensions give an agent. Each runs its program's command of that name. */
-  tools(): (Tool & { assignment: string })[];
+  tools(scope?: ToolScope | "scoped-catalog"): (Tool & { assignment: string })[];
   /** The extensions that are channels, by name: an agent can be reached through them. */
   channels(): string[];
   /** The channels that can show the person an agent is at work on what they wrote there, by name. */

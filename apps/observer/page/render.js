@@ -41,7 +41,7 @@ export function kindOf(text, prose = false) {
 
 /** What each way of showing is called, for the switch above a piece of data. */
 export const NAMES = {
-  json: "Albero", table: "Tabella", diff: "Diff", markdown: "Formattato", log: "Righe", text: "Testo",
+  json: "Tree", table: "Table", diff: "Diff", markdown: "Formatted", log: "Lines", text: "Text",
 };
 
 function scalar(value) {
@@ -56,7 +56,7 @@ function scalar(value) {
 function tree(value, depth) {
   if (flat(value)) return scalar(value);
   const entries = Array.isArray(value) ? value.map((item, at) => [at, item]) : Object.entries(value);
-  const what = Array.isArray(value) ? `${entries.length} elementi` : `${entries.length} campi`;
+  const what = Array.isArray(value) ? `${entries.length} items` : `${entries.length} fields`;
   if (entries.length === 0) return h("span", { class: "j-null" }, Array.isArray(value) ? "[]" : "{}");
   const rows = entries.map(([key, item]) =>
     h("div", { class: "j-row" }, h("span", { class: "j-key" }, String(key)), tree(item, depth + 1)));
@@ -72,7 +72,7 @@ function table(rows) {
     {},
     keys.map((key) => h("td", {}, scalar(row[key] ?? null))),
   ));
-  const cut = `Mostrate le prime ${ROWS} righe di ${rows.length}.`;
+  const cut = `Showing the first ${ROWS} of ${rows.length} rows.`;
   const rest = rows.length > ROWS ? h("p", { class: "hint" }, cut) : "";
   return h("div", { class: "tablewrap" }, h("table", {}, h("thead", {}, head), h("tbody", {}, body)), rest);
 }
@@ -101,7 +101,7 @@ function lines(text, classOf) {
   const draw = (list) => list.map((line) => h("div", { class: `ln ${classOf(line)}` }, line || " "));
   box.append(...draw(all.slice(0, LINES)));
   if (all.length > LINES) {
-    const more = h("button", { class: "link" }, `Mostra le altre ${all.length - LINES} righe`);
+    const more = h("button", { class: "link" }, `Show ${all.length - LINES} more rows`);
     more.addEventListener("click", () => more.replaceWith(...draw(all.slice(LINES))));
     box.append(more);
   }
@@ -112,7 +112,9 @@ function inline(text) {
   // Bold and code only: a link is left as written, so nothing here can be clicked to another site.
   const parts = text.split(/(\*\*[^*]+\*\*|`[^`]+`)/g);
   return parts.map((part) => {
-    if (part.startsWith("**") && part.endsWith("**") && part.length > 4) return h("b", {}, part.slice(2, -2));
+    if (part.startsWith("**") && part.endsWith("**") && part.length > 4) {
+      return h("b", {}, part.slice(2, -2));
+    }
     const code = part.startsWith("`") && part.endsWith("`") && part.length > 2;
     if (code) return h("code", {}, part.slice(1, -1));
     return part;
@@ -160,7 +162,7 @@ export function draw(text, kind) {
 /** The fields of a tool's input, each shown by what it holds. */
 export function fields(input) {
   const entries = Object.entries(input ?? {});
-  if (entries.length === 0) return h("p", { class: "hint" }, "Nessun parametro.");
+  if (entries.length === 0) return h("p", { class: "hint" }, "No parameters.");
   return h("dl", { class: "fields" }, entries.map(([key, value]) => {
     const text = typeof value === "string" ? value : JSON.stringify(value, null, 2);
     const kind = typeof value === "string" ? kindOf(value) : "json";

@@ -28,8 +28,9 @@ What does not work yet, or works with a limit, is written here.
 - While no other process has the log open, SQLite cannot read it read-only: the connection is then
   opened the ordinary way with writes refused (`query_only`), which creates the two side files a
   reader of a WAL log needs.
-- The page's words are Italian. It was tried on a copy of a real log, with a run in progress and a
-  waiting question written by hand into the copy; its drag and drop was tried with a mouse only.
+- The dashboard uses English labels. Messages and tool results keep their original language.
+  The [Lens and Board views](guide.md#watch-what-the-agents-do) show recorded activity.
+  Approving a release in the [team lab](../examples/email/TEAM.md) requires its separate staging page.
 
 **Security**
 

@@ -17,7 +17,7 @@ export type { Iris, Kept, Shown, Terminal, Thread } from "../src/runtime/iris.ts
 export type { AgentSettings, ModelFilter } from "../apps/configuration.ts";
 export type { IrisSession, SessionOptions, Turn } from "./session.ts";
 export type {
-  Agent, AgentDraft, AgentLetter, Card, CardChart, CardField, CardFigure, CardOption, CardPicture, CardStep,
+  Agent, AgentDraft, SessionScope, ToolScope, AgentLetter, Card, CardChart, CardField, CardFigure, CardOption, CardPicture, CardStep,
   Chosen, Event, EventQuery, Installed, Message, Model, ModelReply, ModelRequest,
   Monitor, Offered, PersonalTool, Profile, Question, Run, RunOutcome, Setting, StartupModel, Talk, Timer,
   RequestOptions, TimerAsked, ToolAccess, ToolAssignmentChanges, ToolCall, ToolChoice, ToolSpec,

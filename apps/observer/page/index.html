@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="it">
+<html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -7,7 +7,7 @@
 <meta http-equiv="Content-Security-Policy"
   content="default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src 'self' data:">
 <meta name="referrer" content="no-referrer">
-<title>Iris · osservatore</title>
+<title>Iris · Observer</title>
 <link rel="stylesheet" href="/tokens.css">
 <link rel="stylesheet" href="/frame.css">
 <link rel="stylesheet" href="/bar.css">
@@ -20,13 +20,15 @@
 <link rel="stylesheet" href="/detail.css">
 <link rel="stylesheet" href="/data.css">
 <link rel="stylesheet" href="/narrow.css">
+<link rel="stylesheet" href="/lens.css">
 </head>
 <body>
 <header id="top"></header>
-<nav id="filters" aria-label="Filtri"></nav>
-<section id="tray" aria-label="Riquadri da aggiungere" hidden></section>
-<main id="board" aria-label="La tua dashboard"></main>
-<aside id="detail" aria-label="Dettaglio dell'operazione"></aside>
+<nav id="filters" aria-label="Filters"></nav>
+<section id="tray" aria-label="Available widgets" hidden></section>
+<main id="lens" aria-label="Run lens" hidden></main>
+<main id="board" aria-label="Your dashboard"></main>
+<aside id="detail" aria-label="Operation details"></aside>
 <script type="module" src="/main.js"></script>
 </body>
 </html>

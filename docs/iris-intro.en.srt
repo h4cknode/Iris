@@ -1,0 +1,55 @@
+1
+00:00:00,083 --> 00:00:02,333
+Iris runs agents on your machine
+
+2
+00:00:02,333 --> 00:00:03,833
+when an event arrives.
+
+3
+00:00:04,208 --> 00:00:07,417
+Alice needs one file for 2,000 shipments.
+
+4
+00:00:07,417 --> 00:00:09,667
+Her export stops at 500.
+
+5
+00:00:10,042 --> 00:00:12,833
+An operator clarifies the analyst’s task.
+
+6
+00:00:12,833 --> 00:00:15,917
+The developer splits the
+lookup into four batches.
+
+7
+00:00:16,292 --> 00:00:18,917
+After code review, all eight tests pass.
+
+8
+00:00:18,917 --> 00:00:21,458
+The team checks the export on staging.
+
+9
+00:00:21,833 --> 00:00:24,583
+Only the release owner
+can approve this build.
+
+10
+00:00:24,958 --> 00:00:28,542
+In Docker, support verifies all 2,000 rows
+
+11
+00:00:28,542 --> 00:00:31,708
+before closing the ticket
+and replying to Alice.
+
+12
+00:00:32,042 --> 00:00:34,750
+Observer shows all ten runs.
+
+13
+00:00:34,750 --> 00:00:37,833
+The lab tracks usage across seven agents.
+

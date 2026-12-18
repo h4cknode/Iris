@@ -12,7 +12,7 @@
 import { spawn } from "node:child_process";
 import { mkdirSync } from "node:fs";
 import { createInterface } from "node:readline";
-import type { Heard, Reach, Tool, ToolSchema } from "../types.ts";
+import type { ToolScope, Heard, Reach, Tool, ToolSchema } from "../types.ts";
 import { leaveNote, secretsOf } from "./folder.ts";
 import type { Extension, ToolEntry } from "./folder.ts";
 
@@ -24,7 +24,7 @@ const REACHES: readonly Reach[] = ["read", "write", "shell"];
 const WITHHELD = ["ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN"];
 
 /** Where a command runs, how long it may take, and what stops it early. */
-export type Limits = { cwd: string; seconds: number; signal?: AbortSignal };
+export type Limits = { scope?: ToolScope; cwd: string; seconds: number; signal?: AbortSignal };
 
 /**
  * Run one command of an extension's program to its end, giving it `input` on standard input.
@@ -32,7 +32,7 @@ export type Limits = { cwd: string; seconds: number; signal?: AbortSignal };
  */
 export function run(extension: Extension, command: string, input: string, limits: Limits): Promise<string> {
   return new Promise((done, failed) => {
-    const child = start(extension, command, limits.cwd);
+    const child = start(extension, command, limits.cwd, limits.scope);
     let output = "";
     let stopped: string | null = null;
     const stop = (why: string): void => {
@@ -74,7 +74,7 @@ export function run(extension: Extension, command: string, input: string, limits
 }
 
 /** A tool as a description gives it: a call runs the program's command of that name, to its end. */
-export function toolOf(extension: Extension, entry: ToolEntry): Tool {
+export function toolOf(extension: Extension, entry: ToolEntry, scope?: ToolScope): Tool {
   const properties: ToolSchema["properties"] = {};
   for (const [field, description] of Object.entries(entry.input ?? {})) {
     properties[field] = { type: "string", description };
@@ -89,8 +89,10 @@ export function toolOf(extension: Extension, entry: ToolEntry): Tool {
     needs: entry.needs !== undefined && REACHES.includes(entry.needs) ? entry.needs : "shell",
     // Only the word true: a tool that half says it only looks is taken to act.
     ...(entry.looks === true ? { looks: true as const } : {}),
-    run: (input, workspace, signal) =>
-      run(extension, entry.name, JSON.stringify(input), { cwd: workspace, seconds: TOOL_SECONDS, signal }),
+    run: (input, workspace, signal) => {
+      if (entry.sessionScoped === true && !scope) throw Error("Missing tool scope");
+      return run(extension, entry.name, JSON.stringify(input), { cwd: workspace, seconds: TOOL_SECONDS, signal, scope });
+    },
   };
 }
 
@@ -169,7 +171,7 @@ function lineOf(line: string): Heard | null {
 }
 
 /** Start one command of an extension's program, apart, so that ending it also ends what it started. */
-export function start(extension: Extension, command: string, cwd: string) {
+export function start(extension: Extension, command: string, cwd: string, scope?: ToolScope) {
   mkdirSync(extension.dir, { recursive: true, mode: 0o700 });
   const given = { ...secretsOf(extension.dir), EXTENSION_DIR: extension.dir };
   const env: NodeJS.ProcessEnv = { ...process.env };
@@ -178,6 +180,8 @@ export function start(extension: Extension, command: string, cwd: string) {
   }
   // What the person gave this extension is its own, a key under one of those names included.
   Object.assign(env, given);
+  delete env.IRIS_TOOL_SCOPE;
+  if (scope) env.IRIS_TOOL_SCOPE = JSON.stringify(scope);
   const [program = "", ...args] = extension.argv;
   return spawn(program, [...args, command], { cwd, env, ...extension.host.apart, stdio: "pipe" });
 }

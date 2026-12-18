@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Iris · Engineering tickets</title>
+<link rel="stylesheet" href="/style.css">
+<script defer src="/app.js"></script>
+</head>
+<body>
+<header><div class="brand"><span data-icon="mark"></span>Iris <i></i><span>Engineering</span></div>
+<nav><a href="http://127.0.0.1:4290/" target="_blank" rel="noreferrer"><span data-icon="mail"></span>Webmail</a>
+<a href="http://127.0.0.1:4291/" target="_blank" rel="noreferrer"><span data-icon="pulse"></span>Observer</a>
+<a href="http://127.0.0.1:4291/usage" target="_blank" rel="noreferrer">Usage</a>
+<button class="primary" id="new"><span data-icon="plus"></span>New ticket</button></nav></header>
+<div class="workspace">
+<aside class="queue">
+<div class="queue-head"><h1>Tickets</h1><span id="connection" role="status">Connecting</span></div>
+<label class="search"><span data-icon="search"></span><input type="search" id="search" placeholder="Search tickets" aria-label="Search tickets"><kbd>/</kbd></label>
+<div id="filters"></div><div id="list"></div>
+</aside>
+<main id="detail"><p class="empty">Loading tickets…</p></main>
+</div>
+<dialog id="modal">
+<form id="create">
+<div class="row"><h2>New ticket</h2><button id="cancel" aria-label="Close" type="button"><span data-icon="x"></span></button></div>
+<label>Title<input required name="title" maxlength="160" placeholder="Describe the issue in a sentence" autofocus></label>
+<div class="split"><label>Type<select name="kind"><option>Bug</option><option>Investigation</option><option>Access</option><option>Request</option></select></label>
+<label>Priority<select name="priority"><option>Low</option><option selected>Normal</option><option>High</option><option>Urgent</option></select></label></div>
+<label>Description<textarea required maxlength="2400" name="summary" rows="5" placeholder="What happened and what did you expect?"></textarea></label>
+<label>Steps to reproduce (optional)<textarea name="steps" rows="3" maxlength="1800"></textarea></label>
+<p class="error" role="alert"></p>
+<button class="save">Create ticket</button>
+</form></dialog>
+<div id="notice" role="status" hidden></div>
+</body></html>

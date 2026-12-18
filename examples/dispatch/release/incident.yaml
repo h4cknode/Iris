@@ -1,0 +1,4 @@
+# A fresh demonstration starts on the pre-fix consumer. The normal warehouse uses the fixed version.
+services:
+  warehouse:
+    command: ["broken.js"]

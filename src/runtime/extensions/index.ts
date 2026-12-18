@@ -114,10 +114,10 @@ export function createExtensions(options: ExtensionsOptions): Extensions {
       give(extension, setting, value);
     },
 
-    tools() {
+    tools(scope) {
       return usable().flatMap((extension) =>
-        (extension.manifest?.tools ?? []).map((entry) => ({
-          ...toolOf(extension, entry), assignment: `extension/${extension.name}/${entry.name}`,
+        (extension.manifest?.tools ?? []).filter(entry => (entry.sessionScoped === true) === !!scope).map((entry) => ({
+          ...toolOf(extension, entry, scope === "scoped-catalog" ? undefined : scope), assignment: `extension/${extension.name}/${entry.name}`,
         })),
       );
     },

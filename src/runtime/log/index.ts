@@ -81,13 +81,13 @@ export function openLog(path: string): Log {
         }
         const id = crypto.randomUUID();
         const sql = `INSERT INTO agents
-                       (id, name, mission, workspace, profile, ask_first, context, created_at, tool_assignments)
-                     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`;
+                       (id, name, mission, workspace, profile, ask_first, context, created_at, tool_assignments, isolated)
+                     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`;
         // The least an agent can do is the default: more is something a person decides.
         const { profile, askFirst } = kept(input.profile ?? "ask");
         const { name, mission, workspace } = input;
         db.query(sql).run(id, name, mission, workspace, profile, askFirst, NEW_CONTEXT, now(),
-          JSON.stringify(input.toolAssignments));
+          JSON.stringify(input.toolAssignments), input.isolation === "session" ? 1 : 0);
         return required(findAgent(id), "agent", id);
       });
     },

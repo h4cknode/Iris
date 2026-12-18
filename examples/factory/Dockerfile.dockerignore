@@ -1,0 +1,16 @@
+**
+!package.json
+!bun.lock
+!src/runtime/**/*.ts
+!sdk/*.ts
+!apps/*.ts
+!apps/observer/*.ts
+!models/default.json
+!models/chatgpt/*.ts
+!examples/factory/*.ts
+**/*.test.ts
+!apps/observer/page/*.js
+!apps/observer/page/*.css
+!apps/observer/page/index.html
+!examples/factory/gates.test.ts
+!examples/factory/report.css
