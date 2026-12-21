@@ -159,3 +159,19 @@ test("stop targets only an active run of the same conversation", async () => {
   expect(chat.stop()).toBe(true);
   expect((await result).runs.at(-1)?.outcome).toBe("stopped");
 });
+
+test("modelUsage reports each model response once within its own session", async () => {
+  const sdk = open(scripted([
+    { calls: [{ id: "one", name: "read", input: { path: "private-name" } }] },
+    { text: "Done." }, { text: "Other session." },
+  ]));
+  sdk.createAgent({ name: "usage", mission: "Inspect files", workspace: home, toolAssignments: ["read"] });
+  const session = sdk.createSession("usage");
+  await session.send("Inspect.");
+  await sdk.createSession("usage").send("Hello");
+  const rows = session.modelUsage();
+  expect(rows.map(row => row.tools)).toEqual([["read"], []]);
+  expect(JSON.stringify(rows)).not.toContain("private-name");
+  expect(session.modelUsage({ afterSeq: rows[0]!.seq })).toEqual(rows.slice(1));
+  expect(session.modelUsage({ runId: "different-run" })).toEqual([]);
+});

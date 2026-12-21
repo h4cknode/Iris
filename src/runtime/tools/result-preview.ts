@@ -6,13 +6,19 @@ const LIMIT = 2000;
 export const RESULT_READER = 'read_result';
 
 // Only transform the model-facing copy. Keep the tail too: it often holds the error.
-export function preview(result: ToolResult, seq: number): ToolResult {
-  if (result.output.length <= LIMIT) return result;
-  const chars = Array.from(result.output);
-  if (chars.length <= LIMIT) return result;
+export function preview(result: ToolResult, seq: number, limit = LIMIT): ToolResult {
+  if (result.output.length <= limit) return result;
+  // Plain text usually needs no conversion from code points to string offsets.
+  const chars = /[\uD800-\uDBFF]/.test(result.output) ? Array.from(result.output) : result.output;
+  if (chars.length <= limit) return result;
   const note = `\n[Preview of ${chars.length} characters; for omitted content use read_result with ref ${seq}.]\n`;
-  const room = LIMIT - note.length;
-  return { ...result, output: chars.slice(0, Math.ceil(room/2)).join('') + note + chars.slice(-Math.floor(room/2)).join('') };
+  const room = limit - note.length;
+  const head = Math.ceil(room / 2);
+  const tail = Math.floor(room / 2);
+  const output = typeof chars === "string"
+    ? chars.slice(0, head) + note + chars.slice(-tail)
+    : chars.slice(0, head).join("") + note + chars.slice(-tail).join("");
+  return { ...result, output };
 }
 
 export function resultReader(history: () => readonly Event[]): Tool {

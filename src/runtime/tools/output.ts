@@ -97,11 +97,13 @@ function shortened(seen: Seen, file: { name: string; whole: boolean } | Error): 
   let lines = "";
   if (counted) lines = from === to ? `, line ${from}` : `, lines ${from}-${to}`;
   const left = `${seen.length - head.length - tail.length} characters are left out here${lines}`;
+  // Put the recovery path before the excerpt. The model may receive a
+  // second preview shorter than HEAD, even when the event retains more.
   let where: string;
   if (file instanceof Error) where = `The whole output could not be kept: ${file.message}`;
-  else if (file.whole) where = `The whole output is in ${file.name}: read it there`;
-  else where = `The first ${FILE_BYTES / 1_000_000} MB of the output are in ${file.name}: read them there`;
-  return `${head.endsWith("\n") ? head : `${head}\n`}[${left}. ${where}.]\n${tail}`;
+  else if (file.whole) where = `Full output: ${file.name}`;
+  else where = `First ${FILE_BYTES / 1_000_000} MB: ${file.name}`;
+  return `[${where}]\n${head.endsWith("\n") ? head : `${head}\n`}[${left}.]\n${tail}`;
 }
 
 // A new file for an output, in the folder that keeps them, which loses its oldest files to it.

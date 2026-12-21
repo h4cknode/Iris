@@ -3,13 +3,16 @@ import { createHash } from "node:crypto";
 import { createInterface } from "node:readline";
 import Anthropic from "@anthropic-ai/sdk";
 import { readFileSync } from "node:fs";
-import type { ModelReply, Seen, ToolSpec, Turn } from "../../src/runtime/types.ts";
+import type { ModelReply, Seen, StartupModel, ToolSpec, Turn } from "../../src/runtime/types.ts";
 import { credentials, logout, saveLogin } from "./account.ts";
 import { loginAnthropic } from "./anthropic.ts";
 import { usage } from "./usage.ts";
 import { claudeCliUserAgent, learnClaudeCliVersion, loadClaudeCliVersion, requiredClaudeCliVersion } from "./version.ts";
 
-type Asked = { model: string; system: string; turns: Turn[]; tools: ToolSpec[] };
+type Asked = {
+  model: string; system: string; turns: Turn[]; tools: ToolSpec[];
+  settings?: Pick<StartupModel, "effort" | "maxTokens">;
+};
 type Content = Anthropic.Messages.ContentBlockParam;
 type Message = Anthropic.Messages.MessageParam;
 type Shown = Anthropic.Messages.TextBlockParam | Anthropic.Messages.ImageBlockParam;
@@ -115,6 +118,9 @@ async function model(): Promise<void> {
   let streamed = false;
   let refreshed = false;
   let versionRetried = false;
+  // Only forward an explicit choice on models verified to accept all five levels.
+  const effort = /^claude-(?:sonnet|opus)-5-5(?:-\d{8})?$/.test(asked.model) ? asked.settings?.effort : undefined;
+  const limit = asked.settings?.maxTokens;
   let thinking = /claude-(?:sonnet-5|opus-5|fable-5|mythos-5)(?![0-9])/i.test(asked.model);
   for (;;) {
     try {
@@ -125,7 +131,9 @@ async function model(): Promise<void> {
           "user-agent": claudeCliUserAgent(), "x-app": "cli" },
       });
       const stream = client.messages.stream({
-        model: asked.model, max_tokens: 64000,
+        model: asked.model,
+        max_tokens: limit && Number.isSafeInteger(limit) && limit > 0 ? limit : 64000,
+        ...(effort && { output_config: { effort } }),
         ...(thinking ? { thinking: { type: "adaptive" as const, display: "summarized" as const } } : {}),
         // The system text is cached on its own, and the growing conversation after it: without
         // this a long conversation is read again at full price on every request. Kept an hour:

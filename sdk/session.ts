@@ -1,6 +1,6 @@
 import { setTimeout as sleep } from "node:timers/promises";
 import type { Iris, Shown, Terminal } from "../src/runtime/iris.ts";
-import type { Agent, Event, EventQuery, Message, RequestOptions, Run } from "../src/runtime/types.ts";
+import type { Agent, Event, EventQuery, Message, ModelReply, RequestOptions, Run } from "../src/runtime/types.ts";
 
 /** Live output and optional composer suggestions for one open conversation. */
 export type SessionOptions = {
@@ -33,6 +33,20 @@ export class IrisSession {
   /** Read this session's durable events. Use afterSeq as a replay cursor. */
   history(filter: Omit<EventQuery, "agentId" | "sessionId"> = {}): Event[] {
     return this.#iris.events({ ...filter, agentId: this.agentId, sessionId: this.id });
+  }
+
+  /** Usage recorded per model response. A response may request several tools.
+   * No prompts, tool arguments or results are returned. */
+  modelUsage(filter: Pick<EventQuery, "runId" | "afterSeq"> = {}) {
+    return this.history({ runId: filter.runId, afterSeq: filter.afterSeq, kind: "step" }).flatMap(event => {
+      if (event.type !== "model" && event.type !== "summary" && event.type !== "coding_check") return [];
+      const payload = event.payload as Pick<ModelReply, "model" | "usage"> & Partial<Pick<ModelReply, "calls">>;
+      if (!payload.usage) return [];
+      return [{
+        seq: event.seq, runId: event.runId, type: event.type, model: payload.model,
+        tools: payload.calls?.map(call => call.name) ?? [], usage: payload.usage,
+      }];
+    });
   }
 
   /** Replay recorded events in order, then follow new ones. The cursor is exclusive. */

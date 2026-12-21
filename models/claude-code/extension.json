@@ -7,6 +7,7 @@
   "models": [
     { "name": "claude-fable-5-2", "about": "Claude Fable", "window": 1000000 },
     { "name": "claude-opus-5-5", "about": "Claude Opus", "window": 1000000 },
+    { "name": "claude-sonnet-5-5", "about": "Claude Sonnet 5.5", "window": 1000000 },
     { "name": "claude-sonnet-5", "about": "Claude Sonnet", "window": 1000000 },
     { "name": "claude-haiku-4-5", "about": "Claude Haiku", "window": 200000 }
   ],

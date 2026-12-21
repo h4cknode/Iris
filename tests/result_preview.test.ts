@@ -1,3 +1,4 @@
+import {due} from '../src/runtime/loop/length.ts';
 import {expect, test} from 'bun:test';
 import {createContext} from '../src/runtime/context/index.ts';
 import {preview, resultReader} from '../src/runtime/tools/result-preview.ts';
@@ -38,4 +39,31 @@ test('actual context preserves original when reader unavailable or result alread
   expect(build('shell',false)).toBe(result.output);
   expect(build('read_result',true)).toBe(result.output);
   expect(Array.from(result.output)).toHaveLength(3508);
+});
+
+test('summary checks fetch history only at the threshold and still respect the last summary', () => {
+  let reads = 0;
+  const history = () => {
+    reads++;
+    return [
+      {kind:'step',type:'summary'} as Event,
+      {kind:'step',type:'model',payload:{usage:{input:2000,cacheRead:10000,cacheWrite:5000}}} as Event,
+    ];
+  };
+  expect(due(19999,20000,history)).toBe(false);
+  expect(reads).toBe(0);
+  expect(due(20000,20000,history)).toBe(false);
+  expect(reads).toBe(1);
+  expect(due(22000,20000,history)).toBe(true);
+  expect(due(20000,20000,()=>[])).toBe(true);
+});
+
+test('plain and mixed text have the same code-point boundaries, including an odd split', () => {
+  for (const piece of ['abcd', 'éléò', '檔案測試', 'a🧪ç漢']) {
+    const input = {...result,output:piece.repeat(850)};
+    const chars = Array.from(input.output);
+    const note = '\n[Preview of 3400 characters; for omitted content use read_result with ref 23.]\n';
+    const limit = note.length + 1003;
+    expect(preview(input,23,limit).output).toBe(chars.slice(0,502).join('') + note + chars.slice(-501).join(''));
+  }
 });

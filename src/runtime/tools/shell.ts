@@ -87,14 +87,14 @@ function runIn(host: Shell, command: string, { root, seconds, signal }: Limits):
     };
     // The command is over. `held` says its output is still held open by what it left running.
     const finish = (code: number | null, held: boolean): void => settle(() => {
+      // Leading whitespace belongs to the command. It may be indentation or a Git status column.
       const text = output.text();
-      const left = held ? `\n${LEFT_RUNNING}` : "";
       if (stopped !== null) {
-        failed(new Error(`${text}\n[${stopped}]`.trimStart()));
-      } else if (code !== 0) {
-        failed(new Error(`${text}${left}\n[exit code ${code}]`.trimStart()));
+        failed(new Error(appendNotice(text, `[${stopped}]`)));
       } else {
-        done(text === "" && !held ? "(no output)" : `${text}${left}`.trimStart());
+        const result = held ? appendNotice(text, LEFT_RUNNING) : text;
+        if (code !== 0) failed(new Error(appendNotice(result, `[exit code ${code}]`)));
+        else done(result || "(no output)");
       }
     });
     // Once the shell has ended, the call ends after a short quiet: what the command left running
@@ -124,4 +124,8 @@ function runIn(host: Shell, command: string, { root, seconds, signal }: Limits):
     });
     child.on("close", (code) => finish(code ?? exited?.code ?? null, false));
   });
+}
+
+function appendNotice(text: string, notice: string): string {
+  return text ? text + "\n" + notice : notice;
 }

@@ -120,6 +120,14 @@ Print the memory folder, notes about the person and their work, and any indexed 
 
 Read stored and effective defaults as JSON. Set what this Iris home asks of its models. `--startup-model` names the model an agent with none of its own works with, as `iris models` lists it; a name with no source before it is of the default's own source. Effort levels are `low`, `medium`, `high`, `xhigh` and `max`. `--max-tokens` limits reply tokens and `--window` specifies the model’s context window. Use `iris context` for an individual agent’s summarization threshold. `--reset` clears stored overrides before applying any values supplied with it. The keeper reads these settings for subsequent runs. `IRIS_MODEL` supplies a fallback model if the home has no stored model. Extension providers use their own settings.
 
+The Claude Code provider forwards an explicit `--effort` for Sonnet 5.5 and Opus 5.5. With no stored effort, the provider chooses its default. To try medium effort in a benchmark home, run
+
+```sh
+iris runtime --startup-model claude-code/claude-sonnet-5-5 --effort medium
+```
+
+This setting persists across runs in that home. Check the current values with `iris runtime`. The optional `--max-tokens` limits each model response. A run can make many requests, so track cumulative usage separately.
+
 ## extensions
 
 `iris extensions`

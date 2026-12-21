@@ -38,17 +38,19 @@ const WORTH_IT = 0.25;
 
 /**
  * True when a conversation of `tokens` is due to be summed up: it has passed `limit`, and enough
- * was added since its last summary for a new one to be worth its cost. `events` is the
- * conversation, with the reply that was just recorded.
+ * was added since its last summary for a new one to be worth its cost. Fetch the conversation
+ * only at the threshold: history also checks the log for new events.
  */
-export function due(tokens: number, limit: number, events: readonly Event[]): boolean {
+export function due(tokens: number, limit: number, history: () => readonly Event[]): boolean {
+  if (tokens < limit) return false;
+  const events = history();
   const summed = events.findLastIndex((event) => event.kind === "step" && event.type === "summary");
   const after = summed < 0 ? [] : events.slice(summed + 1);
   // What the first request after that summary held: the least this conversation can be.
   const first = after.find((event) => event.kind === "step" && event.type === "model");
   const read = (first?.payload as ModelReply | undefined)?.usage;
   const least = read === undefined ? 0 : read.input + read.cacheRead + read.cacheWrite;
-  return tokens >= limit && tokens - least >= limit * WORTH_IT;
+  return tokens - least >= limit * WORTH_IT;
 }
 
 /**

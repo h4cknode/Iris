@@ -97,7 +97,7 @@ export function createLoop(parts: LoopParts): Loop {
     let failed = false;
     const sumUp = async (reply: ModelReply, turns: readonly Turn[], unfinished: boolean): Promise<void> => {
       const tokens = sizeOf(reply, turns);
-      if (failed || !due(tokens, limit, input.history())) {
+      if (failed || !due(tokens, limit, () => input.history())) {
         return;
       }
       // Said first, so that whoever watches the run knows what it is doing now.
