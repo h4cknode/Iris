@@ -155,12 +155,18 @@ async function work(
   let asked = false;
   let written = "";
   let kept = "";
+  let thought = "";
+  let keptThought = "";
   const look = (): void => {
     try {
       if (monitorId) check();
       if (written !== kept) {
         log.typing(run.id, written);
         kept = written;
+      }
+      if (thought !== keptThought) {
+        log.thinking(run.id, thought);
+        keptThought = thought;
       }
       if (!asked && log.run(run.id)?.stopAsked === true) {
         asked = true;
@@ -201,6 +207,8 @@ async function work(
           // The log emptied what was being typed as it recorded the step.
           written = "";
           kept = "";
+          thought = "";
+          keptThought = "";
         }
         return stored;
       },
@@ -208,6 +216,13 @@ async function work(
         // The first words go to the log at once, so that a watcher sees a reply begin.
         const begun = written === "";
         written = text;
+        if (begun) {
+          look();
+        }
+      },
+      thinking: (text) => {
+        const begun = thought === "";
+        thought = text;
         if (begun) {
           look();
         }

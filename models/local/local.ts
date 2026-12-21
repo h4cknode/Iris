@@ -3,7 +3,8 @@
  * network, behind a server that speaks the chat completions format. Ollama, vLLM, NIM, llama.cpp
  * and LM Studio all do. Iris asks the program one thing, and it speaks JSON, one object a line:
  *
- *   run model   is given a conversation on standard input, and prints the answer as it is written
+ *   run model   is given a conversation on standard input, and prints the answer as it is written;
+ *               what the model thinks first is printed apart, and is no part of the reply
  *
  * Its settings reach it in the environment:
  *
@@ -41,7 +42,9 @@ type Reply = {
 };
 
 // What the server says of one reply, whole or a piece at a time: both have these parts.
-type Said = { content?: unknown; tool_calls?: Piece[] };
+// What it thinks comes in a field of its own, named as the server names it, or in the words
+// themselves, between <think> and </think>.
+type Said = { content?: unknown; reasoning_content?: unknown; reasoning?: unknown; tool_calls?: Piece[] };
 type Piece = { index?: number; id?: string; function?: { name?: string; arguments?: string } };
 type Chunk = {
   model?: string;
@@ -127,13 +130,20 @@ async function read(response: Response): Promise<Reply> {
   let name = MODEL;
   let usage: Counted | undefined;
   const pieces = new Map<number, { id: string; name: string; written: string }>();
+  const split = thinkingApart();
   const take = (chunk: Chunk, live: boolean): void => {
     const choice = chunk.choices?.[0];
     const said = choice?.delta ?? choice?.message;
+    const thought = typeof said?.reasoning_content === "string" ? said.reasoning_content : said?.reasoning;
+    if (live && typeof thought === "string" && thought !== "") {
+      emit({ thinking: thought });
+    }
     if (typeof said?.content === "string" && said.content !== "") {
       text += said.content;
       if (live) {
-        emit({ text: said.content });
+        for (const piece of split(said.content)) {
+          emit(piece);
+        }
       }
     }
     // A call arrives a little at a time: its name first, then what it is given, in parts.
@@ -159,6 +169,9 @@ async function read(response: Response): Promise<Reply> {
           take(parsed(data), true);
         }
       }
+    }
+    for (const piece of split("", true)) {
+      emit(piece);
     }
   } else {
     take(parsed(await response.text()), false);
@@ -191,6 +204,45 @@ async function read(response: Response): Promise<Reply> {
       cacheRead: cached,
       cacheWrite: 0,
     },
+  };
+}
+
+// Words as they arrive, told apart: what stands between a leading <think> and its </think> is
+// thinking, the rest is said. A tag can come cut in two, so the end of a piece that may be the
+// start of one is kept back until the next piece, or until `last` says there is none.
+function thinkingApart(): (piece: string, last?: boolean) => ({ text: string } | { thinking: string })[] {
+  const [OPEN, CLOSE] = ["<think>", "</think>"];
+  let state: "start" | "thinking" | "said" = "start";
+  let kept = "";
+  return (piece, last = false) => {
+    const out: ({ text: string } | { thinking: string })[] = [];
+    kept += piece;
+    if (state === "start") {
+      const begun = kept.trimStart();
+      if (begun.startsWith(OPEN)) {
+        state = "thinking";
+        kept = begun.slice(OPEN.length);
+      } else if (begun !== "" && !OPEN.startsWith(begun) || last) {
+        state = "said";
+      }
+    }
+    if (state === "thinking") {
+      const end = kept.indexOf(CLOSE);
+      // As much of the end as could be the start of the closing tag waits for what follows.
+      let hold = 0;
+      for (let n = Math.min(CLOSE.length - 1, kept.length); end < 0 && !last && n > 0 && hold === 0; n--) {
+        hold = CLOSE.startsWith(kept.slice(-n)) ? n : 0;
+      }
+      const thought = end < 0 ? kept.slice(0, kept.length - hold) : kept.slice(0, end);
+      if (thought !== "") out.push({ thinking: thought });
+      kept = end < 0 ? kept.slice(kept.length - hold) : kept.slice(end + CLOSE.length).replace(/^\s+/, "");
+      state = end < 0 ? state : "said";
+    }
+    if (state === "said" && kept !== "") {
+      out.push({ text: kept });
+      kept = "";
+    }
+    return out;
   };
 }
 

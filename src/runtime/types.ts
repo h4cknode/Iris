@@ -268,6 +268,8 @@ export type Run = {
   stopAsked: boolean;
   /** What the model has written so far in a reply not recorded yet, for whoever is watching. */
   typing: string;
+  /** What the model has thought so far before that reply, when its provider shows it. */
+  thinking: string;
   /** It failed, and a person asked for the agent to be tried again without the usual wait. */
   againAsked: boolean;
 };
@@ -401,6 +403,8 @@ export type Log = {
   askStop(agentId: string, sessionId?: string): boolean;
   /** Keep what the model has written so far in the reply it is on. Recording a step empties it. */
   typing(runId: string, text: string): void;
+  /** Keep what the model has thought so far before the reply it is on. Emptied with `typing`. */
+  thinking(runId: string, text: string): void;
   /**
    * A person is asking for this agent now: if its last run failed, it is not left to wait before
    * the next try. It says nothing about any other agent, or about a failure still to come.
@@ -627,6 +631,8 @@ export type RunInput = {
    * whoever watches the run, from any process, until the reply is recorded as a step.
    */
   typing(text: string): void;
+  /** Say what the model has thought so far before that reply. Kept and emptied like `typing`. */
+  thinking(text: string): void;
   /** Aborts when the process is asked to stop, or when the run lost its lease to another wake. */
   signal: AbortSignal;
 };
@@ -745,6 +751,11 @@ export type ModelRequest = {
   signal: AbortSignal;
   /** Called with each piece of text as it is written, for interfaces that show it live. */
   onText?: (text: string) => void;
+  /**
+   * Called with each piece of what the model thinks before it answers, when its provider shows
+   * it. For whoever watches: it is no part of the reply, and is never recorded or sent back.
+   */
+  onThinking?: (text: string) => void;
 };
 
 /**

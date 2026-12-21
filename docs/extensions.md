@@ -264,7 +264,7 @@ program with each request (`settings`), and a program keeps to what its service 
 
 | Command | What do you do? |
 |---|---|
-| `run model` | receives the request and prints the answer: to pieces as it arrives, then whole |
+| `run model` | receives the request and prints the answer: to pieces as it arrives, then whole. A line `{"text": …}` is a piece of what it says, a line `{"thinking": …}` a piece of what it thinks first |
 | `run catalog` | refreshes the provider’s model listings in its home for the selector and the keeper |
 | `run login` | does access the person: says what to show, what page to open, what to ask |
 
@@ -350,6 +350,10 @@ Ollama, vLLM, NIM, llama.cpp, LM Studio.
   model often reads much less than one on the net.
 - **Writes while thinking** when the server sends the response to pieces. A call to a
   tool comes to pieces, too, and is recomposed.
+- **Shows what it thinks** when the model thinks before it answers. The full screen shows
+  it dim, above the answer, as it comes. It reads the field the server uses
+  (`reasoning_content` or `reasoning`) and words between `<think>` and `</think>`. It is
+  shown only: the log does not keep it, and it is never sent back to the model.
 - **Each hitch is a line that says what to look at** : the server that you do not reach,
   the rejected key, the address or the wrong model, a model that does not use the tools.
   The key never appears.

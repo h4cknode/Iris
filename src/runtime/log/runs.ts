@@ -8,7 +8,7 @@ import { toRun } from "./schema.ts";
 import type { RunRow } from "./schema.ts";
 
 type Tx = <T>(work: () => T) => T;
-type Asked = "openRun" | "startRun" | "renewRun" | "endRun" | "askStop" | "typing" | "askAgain";
+type Asked = "openRun" | "startRun" | "renewRun" | "endRun" | "askStop" | "typing" | "thinking" | "askAgain";
 type RunStore = Pick<Log, Asked | "run" | "runs">;
 
 /** What the log does with runs, over its database. */
@@ -50,7 +50,7 @@ export function runStore(db: Database, tx: Tx): RunStore {
     },
     endRun(runId: string, outcome: RunOutcome, error?: string): void {
       // The first end is the truth: a run another wake already closed as interrupted stays that way.
-      const sql = `UPDATE runs SET ended_at = ?, outcome = ?, error = ?, typing = ''
+      const sql = `UPDATE runs SET ended_at = ?, outcome = ?, error = ?, typing = '', thinking = ''
                    WHERE id = ? AND ended_at IS NULL`;
       db.query(sql).run(iso(Date.now()), outcome, error ?? null, runId);
     },
@@ -64,6 +64,9 @@ export function runStore(db: Database, tx: Tx): RunStore {
     },
     typing(runId: string, text: string): void {
       db.query("UPDATE runs SET typing = ? WHERE id = ? AND ended_at IS NULL").run(text, runId);
+    },
+    thinking(runId: string, text: string): void {
+      db.query("UPDATE runs SET thinking = ? WHERE id = ? AND ended_at IS NULL").run(text, runId);
     },
     askAgain(agentId: string): void {
       // The agent's last run, and only if it failed. Asked once, it is not written again.

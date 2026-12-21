@@ -3,6 +3,9 @@
  * terminal's own scrollback, and the reply still being typed. It is built from the pieces the
  * terminal channel shows and, when a conversation is reopened, from its events in the log. Pure:
  * the chat screen keeps the result in its state and only draws it.
+ *
+ * Over 300 lines: what is shown live and what is rebuilt from the log must be laid out alike,
+ * so both are kept in this one file.
  */
 import type { Agent, AgentLetter, Event, ModelReply, Question, Summary, ToolResult } from "../../../src/runtime/types.ts";
 import type { Shown } from "../../../src/runtime/iris.ts";
@@ -43,7 +46,7 @@ export type Entry = Item & { id: number; gap: boolean };
 /**
  * What is finished, and the reply being typed. `replying` is true once part of it is finished,
  * `fence` is the code fence its finished part left open, and `aside` is true while what is typed
- * is the agent's own note.
+ * is the agent's own note. `thinking` is true while it is what the model thinks before it answers.
  */
 export type Transcript = {
   entries: Entry[];
@@ -51,11 +54,13 @@ export type Transcript = {
   replying: boolean;
   fence: string | null;
   aside: boolean;
+  thinking: boolean;
 };
+const EMPTY = { typing: "", replying: false, fence: null, aside: false, thinking: false };
 
 /** A transcript that starts with these items and has nothing being typed. */
 export function transcriptOf(items: readonly Item[]): Transcript {
-  return added({ entries: [], typing: "", replying: false, fence: null, aside: false }, items);
+  return added({ ...EMPTY, entries: [] }, items);
 }
 
 /**
@@ -98,8 +103,14 @@ export function spaced(before: Item | undefined, item: Item): boolean {
 /** The transcript after one piece the terminal channel showed. */
 export function shown(transcript: Transcript, piece: Shown): Transcript {
   switch (piece.kind) {
-    case "typing":
-      return typing({ ...transcript, aside: piece.aside === true }, piece.text);
+    case "typing": {
+      // Where it starts to write, what it thought is finished and stays above, dim like a note.
+      const before = transcript.thinking ? finished(transcript) : transcript;
+      return typing({ ...before, aside: piece.aside === true }, piece.text);
+    }
+    case "thinking":
+      return typing({ ...(transcript.thinking ? transcript : finished(transcript)),
+        aside: true, thinking: true }, piece.text);
     case "typed":
       return finished(transcript);
     case "tool_failed":
@@ -191,7 +202,7 @@ function typing(transcript: Transcript, text: string): Transcript {
 
 function finished(transcript: Transcript): Transcript {
   const text = transcript.replying ? transcript.typing.trimEnd() : transcript.typing.trim();
-  const done = { ...transcript, typing: "", replying: false, fence: null, aside: false };
+  const done = { ...transcript, ...EMPTY };
   const last = part(text, transcript.fence, transcript.aside);
   return text.trim() === "" ? done : added(done, [last], transcript.replying);
 }

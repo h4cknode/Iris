@@ -185,7 +185,13 @@ export function createLoop(parts: LoopParts): Loop {
         written += piece;
         input.typing(written);
       };
-      const reply = await model.reply({ system, turns, tools: specs, signal: input.signal, onText });
+      let thought = "";
+      const onThinking = (piece: string): void => {
+        thought += piece;
+        input.thinking(thought);
+      };
+      const watched = { signal: input.signal, onText, onThinking };
+      const reply = await model.reply({ system, turns, tools: specs, ...watched });
       if (reply.stop === "refused") {
         // Kept out of the conversation: there is nothing in it for the model to continue from.
         emit({ kind: "step", type: "refusal", payload: { model: reply.model, note: reply.note } });

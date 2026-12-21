@@ -1,8 +1,9 @@
 /**
  * The two commands of an extension's program that talk to a service for the person. `run model`
- * is given a request as JSON and prints the reply: in pieces as it comes, a JSON line each, and
- * then whole. `run login` signs the person in: it prints what to show and what to ask, a JSON
- * line each, and reads the answers. What the program is given to sign in with stays with it.
+ * is given a request as JSON and prints the reply: in pieces as it comes, a JSON line each (`text`
+ * for what it says, `thinking` for what it thinks first, if it shows that), and then whole.
+ * `run login` signs the person in: it prints what to show and what to ask, a JSON line each, and
+ * reads the answers. What the program is given to sign in with stays with it.
  */
 import { createInterface } from "node:readline";
 import type { ModelReply, ModelRequest, Talk } from "../types.ts";
@@ -33,9 +34,11 @@ export function answer(
       last = line.trim() === "" ? last : line.trim();
     });
     createInterface({ input: child.stdout }).on("line", (line) => {
-      const said = parsed(line) as { text?: unknown; reply?: unknown } | null;
+      const said = parsed(line) as { text?: unknown; thinking?: unknown; reply?: unknown } | null;
       if (typeof said?.text === "string") {
         request.onText?.(said.text);
+      } else if (typeof said?.thinking === "string") {
+        request.onThinking?.(said.thinking);
       } else if (isReply(said?.reply)) {
         reply = said.reply;
       }

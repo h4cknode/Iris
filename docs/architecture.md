@@ -221,6 +221,9 @@ other steps in silence. Updates without that flag leave room for the final answe
 The loop is the work inside a run: the pattern thinks, asks for a tool, reads the
 result, and then so as long as it is finished.
 
+- What a model writes is kept on its run as it comes, for whoever watches from any process, until
+  the reply is recorded. What it thinks first is kept the same way when its provider shows it,
+  and is never recorded: it is no part of the reply, and is not sent back to the model.
 - Before each call the context reconstructs from the event log what the model sees. The
   tool usage instructions follow the same list that the loop passes to the model, even
   in private assignments and read-only revisions.

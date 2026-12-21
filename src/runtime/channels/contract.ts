@@ -13,7 +13,13 @@ export type Shown =
    * which nobody is sent.
    */
   | { kind: "typing"; text: string; aside?: boolean }
-  /** What was being typed is complete. */
+  /**
+   * A piece of what the model thinks before it answers, for a model whose provider shows it.
+   * Pieces follow one another and end where it starts to write, or with `typed`. It is shown
+   * while it comes and kept nowhere: nobody is sent it, and the log does not hold it.
+   */
+  | { kind: "thinking"; text: string }
+  /** What was being typed, or thought, is complete. */
   | { kind: "typed" }
   /** A tool the agent asked for. */
   | { kind: "tool"; name: string; input: unknown }

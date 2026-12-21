@@ -20,6 +20,9 @@ export function plain(write: (text: string) => void): (piece: Shown) => void {
           open = piece.text === "" ? open : !piece.text.endsWith("\n");
         }
         break;
+      case "thinking":
+        // A command line prints what is said: what the model thought on the way is not.
+        break;
       case "typed":
         if (open) {
           write("\n");

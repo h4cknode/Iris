@@ -274,6 +274,9 @@ What does not work yet, or works with a limit, is written here.
 - Giving an agent another folder (`iris folder`, **Settings → Folder**, or from another device) moves none
   of its files: what it needs is copied there by its person.
 - One question of the agent is free text: there are no choices already ready.
+- What a model thinks before it answers is shown only by the full screen, and only for a model of
+  your own (`local`): the other providers do not hand it on, and the command line and an app on
+  another device do not show it. It is not kept: a conversation opened again does not have it.
 - From the command line, until an agent waits for an answer, `chat` and `send` continue
   that conversation. In the full screen there is `/new`.
 - `iris log` shows event for event only the last conversation. With `--since` shows what

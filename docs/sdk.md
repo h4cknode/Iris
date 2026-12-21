@@ -33,6 +33,8 @@ try {
 
 `createIris()` opens `IRIS_HOME` or `~/.iris` and ensures the built-in assistant exists once per home. Pass `{ home: "/path/to/data" }` for an independent installation. Agent names address existing agents such as `igli`. A new session gets an ID immediately and becomes durable when it receives its first event.
 
+`onEvent` receives a `typing` event for each piece of the reply as it is written. A `thinking` event is a piece of what the model thinks before it answers, when its provider shows it: it is not part of the reply and is not stored.
+
 `send()` follows the session to a resting point. Its result includes the runs observed, their outgoing message events, their last message text, and outstanding questions. Check `run.outcome` and `run.error` for a failed turn. A question or silent run can end with empty text. Validation, I/O and configuration errors can throw. When multiple clients send concurrently to one session, their input can be handled together.
 
 ## Approve or decline a tool

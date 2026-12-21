@@ -123,6 +123,8 @@ export const MIGRATIONS: readonly string[] = [
   // What a timer is called, where somebody named it.
   "ALTER TABLE timers ADD COLUMN title TEXT;",
   "ALTER TABLE agents ADD COLUMN isolated INTEGER NOT NULL DEFAULT 0 CHECK(isolated IN (0,1));",
+  // What a model thinks before it answers can be watched as it comes, like what it writes.
+  "ALTER TABLE runs ADD COLUMN thinking TEXT NOT NULL DEFAULT '';",
 ];
 
 /** A row of `agents`, as SQLite returns it. `profile` is narrowed because a CHECK guards it. */
@@ -214,6 +216,7 @@ export type RunRow = {
   stop_asked: number;
   typing: string;
   again_asked: number;
+  thinking: string;
 };
 
 const OUTCOMES: readonly RunOutcome[] = ["message", "question", "silent", "stopped", "error", "interrupted"];
@@ -266,6 +269,7 @@ export function toRun(row: RunRow): Run {
     error: row.error,
     stopAsked: row.stop_asked !== 0,
     typing: row.typing,
+    thinking: row.thinking,
     againAsked: row.again_asked !== 0,
   };
 }

@@ -41,6 +41,7 @@ export function createTerminal(parts: TerminalParts): Terminal {
   // What has been shown of the reply the model is on, and the text of its last recorded reply:
   // the message that follows repeats that text, and is not shown twice.
   let typed = "";
+  let thought = "";
   let spoken = "";
   // The lines this terminal sent: they are on screen already when they come back from the log.
   const mine = new Set<string>();
@@ -99,10 +100,11 @@ export function createTerminal(parts: TerminalParts): Terminal {
   }
 
   const closeTyping = (): void => {
-    if (typed !== "") {
+    if (typed !== "" || thought !== "") {
       show({ kind: "typed" });
     }
     typed = "";
+    thought = "";
   };
 
   const deliver = (event: Event): void => {
@@ -202,6 +204,10 @@ export function createTerminal(parts: TerminalParts): Terminal {
     const run = flight();
     const ours = run !== null && run.sessionId === sessionId;
     // Shorter than what is shown means its reply was just recorded: the next look brings it.
+    if (ours && run.thinking.length > thought.length && run.thinking.startsWith(thought)) {
+      show({ kind: "thinking", text: run.thinking.slice(thought.length) });
+      thought = run.thinking;
+    }
     if (ours && run.typing.length > typed.length && run.typing.startsWith(typed)) {
       type(run.typing.slice(typed.length), run.id);
       typed = run.typing;

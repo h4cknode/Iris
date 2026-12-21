@@ -186,7 +186,8 @@ export function openLog(path: string): Log {
         if (event.kind === "step" && runId !== null) {
           // A recorded step ends what its run was typing, in the same commit: whoever watches from
           // another process never finds a reply together with the typed text of it.
-          db.query("UPDATE runs SET typing = '' WHERE id = ? AND typing != ''").run(runId);
+          const clear = "UPDATE runs SET typing = '', thinking = '' WHERE id = ?";
+          db.query(clear).run(runId);
         }
         // Read back rather than build: on a duplicate id this is the first event, unchanged.
         const stored = required(findEvent(id), "event", id);
