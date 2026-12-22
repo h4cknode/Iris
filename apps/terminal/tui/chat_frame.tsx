@@ -24,12 +24,30 @@ export function ChatFrame(props: FrameProps & { history?: HistoryPage; browsing:
 function LiveFrame({ entries, rows, columns, reply, panel, archive, onFlush, children }: FrameProps) {
   const [past, setPast] = useState({ slices: [] as Slice[], first: 0, skip: 0, width: columns });
   const boxes = useRef(new Map<number, DOMElement>());
+  // The rows each entry took, and at what width.
+  const sizes = useRef(new Map<number, { width: number; height: number }>());
   const viewport = useRef<DOMElement>(null);
   const content = useRef<DOMElement>(null);
   const { height: available } = useBoxMetrics(viewport);
   const { height } = useBoxMetrics(content);
   // Widening a partly printed paragraph must not rewrap its unread tail into rows already archived.
   const headWidth = past.skip ? Math.min(columns, past.width) : columns;
+
+  useLayoutEffect(() => {
+    entries.slice(past.first).forEach((entry, index) => {
+      const box = boxes.current.get(entry.id);
+      const width = index === 0 ? headWidth : columns;
+      if (box) sizes.current.set(entry.id, { width, height: measureElement(box).height });
+    });
+  }, [entries, past, columns, headWidth]);
+  // Nothing goes to scrollback while the person writes or the agent does, and what waits grows. An
+  // entry with a window of rows under it is out of sight: only its place is kept, or each key
+  // would wait for all of it to be laid out and drawn again.
+  let inSight = entries.length;
+  for (let below = 0; inSight > past.first && below < rows; ) {
+    inSight--;
+    below += sizes.current.get(entries[inSight]!.id)?.height ?? 0;
+  }
 
   useLayoutEffect(() => {
     if ((!archive && !onFlush) || !viewport.current || !content.current) return;
@@ -74,10 +92,13 @@ function LiveFrame({ entries, rows, columns, reply, panel, archive, onFlush, chi
         <Box ref={content} flexDirection="column" flexShrink={0}>
           {entries.slice(past.first).map((entry, index) => {
             const width = index === 0 ? headWidth : columns;
-            return <Box key={entry.id} width={width} flexDirection="column" ref={node => {
-              if (node) boxes.current.set(entry.id, node);
-              else boxes.current.delete(entry.id);
-            }}><Row entry={entry} columns={width} /></Box>;
+            const size = sizes.current.get(entry.id);
+            const away = past.first + index < inSight && size?.width === width;
+            return <Box key={entry.id} width={width} height={away ? size.height : undefined}
+              flexDirection="column" flexShrink={0} ref={node => {
+                if (node) boxes.current.set(entry.id, node);
+                else boxes.current.delete(entry.id);
+              }}>{away ? null : <Row entry={entry} columns={width} />}</Box>;
           })}
           {reply}
         </Box>

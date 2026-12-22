@@ -68,6 +68,8 @@ for laying out diagrams in terminal cells.
   in `apps/terminal/tui/palette.ts`. A screen does not draw a title, a cursor or a hint
   of its own. No row asks for the window's size, and no row is wider than the
   screen: a row that wraps makes the terminal hold a row more than is counted.
+  A screen is drawn again at every key and at every turn of the spinner: a conversation keeps in it only
+  what the window shows, and a finished message is laid out once.
 - `apps/observer/` shows the log and nothing else. It reads through `src/runtime/log/watch.ts`, a
   connection that refuses every write, and never through `src/runtime/iris.ts`: opening the log the
   ordinary way would upgrade its schema. It writes no event, starts no program and answers

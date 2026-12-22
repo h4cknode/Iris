@@ -5,6 +5,7 @@
  * layout.tsx sets out: what is said at the edge, the mark of who said it before it.
  */
 import { Box, Text, useAnimation, useWindowSize } from "ink";
+import { memo } from "react";
 import { Diagram } from "./diagram.tsx";
 import { laidOut, tableWidths } from "./markdown.ts";
 import type { Block, Span, TableRows } from "./markdown.ts";
@@ -17,8 +18,8 @@ import type { Entry } from "./transcript.ts";
 // The columns of the row that says what the agent does, besides what it does: its mark and the time.
 const DOING_OWN = EDGE + 2 + " · 59m".length + MARGIN;
 
-/** One finished item of a conversation. */
-export function Row({ entry, columns }: { entry: Entry; columns: number }) {
+/** One finished item of a conversation. It never changes, so it is worked out again only for a new width. */
+export const Row = memo(function Row({ entry, columns }: { entry: Entry; columns: number }) {
   const top = entry.gap ? 1 : 0;
   switch (entry.kind) {
     case "header":
@@ -117,7 +118,7 @@ export function Row({ entry, columns }: { entry: Entry; columns: number }) {
         </Box>
       );
   }
-}
+});
 
 type ReplyProps = { text: string; fence: string | null; width: number; live?: boolean; dim?: boolean };
 
