@@ -1,4 +1,4 @@
-import { preview, RESULT_READER } from "../tools/result-preview.ts";
+import { inPart, preview, RESULT_READER } from "../tools/result-preview.ts";
 /**
  * The context: what the model sees. It is rebuilt from the log before every model call and keeps
  * nothing itself, so a run that restarts after a crash sees exactly what the log holds.
@@ -207,7 +207,8 @@ function takenUp(events: readonly Event[]): { at: Map<Event, Event[]>; ids: Set<
   return { at, ids };
 }
 
-// The results of each model reply's calls: the ones recorded between it and the next reply.
+// The results of each model reply's calls: the ones recorded between it and the next reply. A long
+// one the model had no room for is shown in part, where there is a tool to read the rest: `compact`.
 function resultsOf(events: readonly Event[], compact: boolean): Map<Event, ToolResult[]> {
   const placed = new Map<Event, ToolResult[]>();
   let current: ToolResult[] = [];
@@ -219,7 +220,8 @@ function resultsOf(events: readonly Event[], compact: boolean): Map<Event, ToolR
       expanded = new Set((event.payload as ModelReply).calls.filter(c => c.name === RESULT_READER).map(c => c.id));
     } else if (event.kind === "step" && event.type === "tool_result") {
       const result = event.payload as ToolResult;
-      current.push(compact && !expanded.has(result.callId) ? preview(result, event.seq) : result);
+      const cut = compact && inPart(result, expanded.has(result.callId));
+      current.push(cut ? preview(result, event.seq) : result);
     }
   }
   return placed;

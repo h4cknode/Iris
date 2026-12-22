@@ -1,6 +1,6 @@
 /**
- * The file tools: look (read, list, search) and change (write, edit). Scoped profiles resolve paths
- * with their links followed and require the result to stay in the workspace.
+ * The file tools: look (read, list, search) and write; edit has a file of its own. Scoped profiles
+ * resolve paths with their links followed and require the result to stay in the workspace.
  */
 import { lstatSync, realpathSync } from "node:fs";
 import { mkdir, readdir, stat } from "node:fs/promises";
@@ -12,14 +12,13 @@ import type { Tool } from "./tool.ts";
 
 // The largest file that edit and search take whole. Read takes a file of any size, in parts.
 const MAX_FILE_BYTES = 1_000_000;
-const READ_LINES = 400;
 const LIST_ENTRIES = 500;
 const SEARCH_MATCHES = 200;
 // How much of a matching line search shows: a line of a minified file can be a whole file long.
 const MATCH_SHOWN = 500;
-// Omitted from ordinary workspace listings and searches.
+// Passed over by a search, and left out of an ordinary workspace listing.
 const SKIPPED = new Set([".git", "node_modules", OUTPUTS]);
-const PATH = "Path to use. Relative paths start at the workspace root.";
+export const PATH = "Path to use. Relative paths start at the workspace root.";
 
 export const read: Tool = {
   name: "read",
@@ -27,13 +26,13 @@ export const read: Tool = {
   looks: true,
   description:
     "Read a text file of any size. Returns numbered lines. Call it before answering anything " +
-    "about a file's content. A long file is shown in parts, and a note at the end says the offset " +
-    "to read on from.",
+    `about a file's content. One read shows up to ${SHOWN} characters: a longer file is shown in ` +
+    "parts, and a note at the end says the offset to read on from.",
   input: schema(
     {
       path: ["string", PATH],
       offset: ["integer", "First line to return, starting at 1. Default 1."],
-      limit: ["integer", `How many lines to return. Default ${READ_LINES}.`],
+      limit: ["integer", "How many lines to return. Default: as many as one read shows."],
     },
     ["path"],
   ),
@@ -43,7 +42,7 @@ export const read: Tool = {
       throw new Error(`"${String(input.path)}" is a folder: list shows what it holds.`);
     }
     const first = Math.max(1, Number(input.offset ?? 1));
-    const count = Math.max(1, Number(input.limit ?? READ_LINES));
+    const count = Math.max(1, Number(input.limit ?? Number.POSITIVE_INFINITY));
     const { kept, total, full, long } = await linesOf(path, { first, count, room: SHOWN }, signal);
     if (total === 0) {
       return "(empty file)";
@@ -94,7 +93,8 @@ export const search: Tool = {
   looks: true,
   description:
     "Search files with a regular expression. Returns matching lines as " +
-    "path:line: text. Call it to find where something is mentioned or defined.",
+    "path:line: text. Call it to find where something is mentioned or defined. " +
+    `Folders named ${[...SKIPPED].join(", ")} are passed over: to search one, give its path.`,
   input: schema(
     {
       pattern: ["string", "A JavaScript regular expression, without flags. Letter case is ignored."],
@@ -110,7 +110,7 @@ export const search: Tool = {
     const path = String(input.path ?? ".");
     const folder = fullAccess ? resolve(root, path) : inside(root, path);
     const narrow = "Narrow the pattern or the path to see the rest.";
-    const files = (await stat(folder)).isFile() ? [folder] : filesUnder(folder, fullAccess);
+    const files = (await stat(folder)).isFile() ? [folder] : filesUnder(folder);
     for await (const file of files) {
       signal.throwIfAborted();
       const text = await textOf(file).catch(() => null);
@@ -175,52 +175,15 @@ export const write: Tool = {
   },
 };
 
-export const edit: Tool = {
-  name: "edit",
-  needs: "write",
-  description:
-    "Change part of a text file in the workspace: replace one passage with another. The passage " +
-    "must appear exactly once, so include enough of the lines around it to make it unique. " +
-    "Read the file first.",
-  input: schema(
-    {
-      path: ["string", PATH],
-      old: ["string", "The exact text to replace, as it is in the file."],
-      new: ["string", "The text that takes its place. Empty removes the passage."],
-    },
-    ["path", "old", "new"],
-  ),
-  async run(input, root, _signal, fullAccess) {
-    const path = fullAccess ? resolve(root, String(input.path)) : place(root, String(input.path));
-    const text = await textOf(path);
-    // In a file whose lines all end the Windows way, the passage and its replacement are given the
-    // same line ends: read shows lines without them, so the model writes plain ones.
-    const windows = text.includes("\r\n") && !/(^|[^\r])\n/.test(text);
-    const ends = (passage: string): string => (windows ? passage.replace(/\r?\n/g, "\r\n") : passage);
-    const old = ends(String(input.old));
-    const replacement = ends(String(input.new));
-    const times = old === "" ? 0 : text.split(old).length - 1;
-    if (times === 0) {
-      throw new Error("The text to replace is not in the file. Read it again: it must match exactly.");
-    }
-    if (times > 1) {
-      throw new Error(`The text to replace appears ${times} times. Include more of the lines around it.`);
-    }
-    // A function, so that a "$" in the new text is not taken for a replacement pattern.
-    await Bun.write(path, text.replace(old, () => replacement));
-    return `Edited ${relative(root, path)}.`;
-  },
-};
-
 // Every file below `folder`, skipping the folders nobody wants searched.
-async function* filesUnder(folder: string, fullAccess: boolean): AsyncGenerator<string> {
+async function* filesUnder(folder: string): AsyncGenerator<string> {
   for (const entry of await readdir(folder, { withFileTypes: true })) {
-    if (!fullAccess && SKIPPED.has(entry.name)) {
+    if (SKIPPED.has(entry.name)) {
       continue;
     }
     const path = join(folder, entry.name);
     if (entry.isDirectory()) {
-      yield* filesUnder(path, fullAccess);
+      yield* filesUnder(path);
     } else if (entry.isFile()) {
       yield path;
     }
@@ -235,7 +198,7 @@ export function inside(root: string, path: string): string {
 
 // Where `path` would be written. The file need not exist yet, so links are followed on the part
 // of the path that does: what is still to be created holds none.
-function place(root: string, path: string): string {
+export function place(root: string, path: string): string {
   let existing = resolve(root, path);
   const missing: string[] = [];
   while (!exists(existing)) {
@@ -264,7 +227,7 @@ function exists(path: string): boolean {
   return lstatSync(path, { throwIfNoEntry: false }) !== undefined;
 }
 
-async function textOf(path: string): Promise<string> {
+export async function textOf(path: string): Promise<string> {
   const info = await stat(path);
   if (info.size > MAX_FILE_BYTES) {
     throw new Error(`The file is ${info.size} bytes, over the ${MAX_FILE_BYTES} byte limit.`);

@@ -3,7 +3,7 @@
  * agent one message with what it said and the tools it used, in order. Pure.
  */
 import type {
-  AgentLetter, Assent, Assignment, Event, Message, ModelReply, Question, ToolCall, ToolResult,
+  AgentLetter, Assent, Assignment, Event, Failed, Message, ModelReply, Question, ToolCall, ToolResult,
 } from "../../src/runtime/types.ts";
 import type { ChatMessage, ChatPart, HeldCall, LetterMode, Picked } from "./protocol.ts";
 import { sentIn } from "./sent.ts";
@@ -143,8 +143,8 @@ export function messagesOf(events: readonly Event[], around: Around): ChatMessag
     } else if (event.type === "stopped") {
       message.ended = { how: "stopped" };
     } else if (event.type === "failed") {
-      const why = (event.payload as { error?: string } | null)?.error;
-      message.ended = { how: "failed", why };
+      const failed = event.payload as Partial<Failed> | null;
+      if (failed?.told !== true) message.ended = { how: "failed", why: failed?.error, again: failed?.again };
     }
   }
 

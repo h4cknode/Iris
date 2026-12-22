@@ -42,3 +42,14 @@ test("the worker's chat shows the request and the report that went back, once", 
     { who: "boss", way: "to", mode: "result", text: "Built." },
   ]);
 });
+
+test("a model that does not answer is said once, with when it is tried again", () => {
+  const again = "2026-01-05T10:04:30Z";
+  const ran = (runId: string, payload: object) => [
+    event({ kind: "step", type: "model", runId, payload: { text: "I look.", calls: [] } }),
+    event({ kind: "step", type: "failed", runId, payload: { error: "down", ...payload } }),
+  ];
+  const events = [...ran("r3", { again }), ...ran("r4", { again, told: true })];
+  const shown = messagesOf(events, { ...around, busy: new Set() });
+  expect(shown.map((message) => message.ended)).toEqual([{ how: "failed", why: "down", again }, undefined]);
+});

@@ -1,4 +1,4 @@
-import { resultReader } from "./tools/result-preview.ts";
+import { resultReader, roomIn, shownInPart } from "./tools/result-preview.ts";
 /**
  * Iris, assembled. This is the one file that knows every block: it opens the log, builds the
  * blocks over it and hands an interface the two things it may use. One is a channel to talk
@@ -35,7 +35,7 @@ import type { Loop, Outbox, Profile, RunInput, Timers, Tool, ToolAccess, ToolSpe
 // What an interface needs of the terminal channel, so that it never has to import a block.
 export { macSettings } from "./host.ts";
 export { MAX_SESSION_TITLE } from "./log/sessions.ts";
-export { plain } from "./channels/index.ts";
+export { failureWords, plain } from "./channels/index.ts";
 export type { Shown, Terminal } from "./channels/index.ts";
 export { againWords, timerLine, titleOf } from "./timers/index.ts";
 export { DEFAULT_TOOL_ASSIGNMENTS } from "./tools/index.ts";
@@ -96,8 +96,8 @@ export type Iris = Pick<Log, Asked> & {
   /** The folder this Iris keeps its data in. */
   home: string;
   /** The agent's memories, and what its person tells it alone: identity, rules and system text. */
-  memory: Pick<Memory, "folder" | "recall" | "rulesFile" | "instruct" | "identity" | "saveIdentity" |
-    "instructionFile" | "saveInstructionFile">;
+  memory: Pick<Memory, "folder" | "recall" | "rulesFile" | "conventionsFile" | "instruct" | "identity" |
+    "saveIdentity" | "instructionFile" | "saveInstructionFile">;
   /** Wake-ups: set one from words such as "in 2h", see what waits and how the past ones went, cancel one. */
   timers: Pick<Timers, "set" | "edit" | "waiting" | "cancel" | "status" | "list" | "hold" | "runNow" | "agenda"
     | "history">;
@@ -387,10 +387,17 @@ export function openIris(options: {
     const channels = extensions.channels();
     const mail = agentTools(log, inbox, input, permissions.canDelegate);
     const extra = Object.values(groups(agent, channels, mail, input, privateJob)).flat();
-    if (!privateJob && !draftConnector) extra.push(resultReader(() => input.history()));
+    const thinks = modelOf(agent);
+    // A long result its model has no room for is shown in part, and what is left of it read with a
+    // tool. That one is offered until the conversation is summed up, which may happen in a run.
+    const room = (): number => roomIn(input.history(), contextFor(thinks).most);
+    const reader = resultReader(() => input.history(), room);
+    const reads = !privateJob && !draftConnector && isAssigned(agent.toolAssignments, reader);
+    const rest = (): Tool[] => (reads && shownInPart(input.history()) ? [reader] : []);
     // The tools it made are read again at every step: one made during a run is there at the next.
     // A check made now returns to this conversation. Not to a private job: that one ends.
-    const live = (): Tool[] => extensions.own(agent, privateJob ? undefined : input.run.sessionId);
+    const own = (): Tool[] => extensions.own(agent, privateJob ? undefined : input.run.sessionId);
+    const live = (): Tool[] => [...rest(), ...own()];
     const within = review ? createTools({
       root: review.root, host: machine, assignments: agent.toolAssignments,
       review: {
@@ -400,15 +407,15 @@ export function openIris(options: {
     }) : createTools({ root: agent.workspace, host: machine, extra, live, assignments: agent.toolAssignments,
       // Only legacy buttons promised a read-only turn. Keep that promise for queued events.
       informational: input.events.every(e => e.type === "message" && (e.payload as Message).suggested === true),
-      fullAccess: agent.profile === "full-access", draftConnector,
-      sees: modelOf(agent).sees === true });
+      fullAccess: agent.profile === "full-access", draftConnector, room: reads ? room : undefined,
+      sees: thinks.sees === true });
     const tools = permissions.guard(agent, within, !!draftConnector);
     const context = createContext(memory.identity(agent), memory.system(agent));
     const sample = !privateJob && !draftConnector ? sampleQuota(options.home, input, tools, log) : undefined;
     const conversation = createLoop({
       draftConnector,
       instructions: memory.instructions(agent, review?.root ?? agent.workspace),
-      model: modelOf(agent), tools, context, suggests: extensions.suggests, memory: review ? undefined : memory, outbox, channels, privateJob,
+      model: thinks, tools, context, suggests: extensions.suggests, memory: review ? undefined : memory, outbox, channels, privateJob,
       job: task !== null && problem === null,
       proposal: { is: proposes, agreed: (reply, question) => agreed(log, reply, question) },
     })(input);
@@ -420,12 +427,9 @@ export function openIris(options: {
   // work is that one's, and it notices by itself what was just written to the log. All it needs
   // telling is that a person is asking now, so that an agent which just failed is not left to wait.
   const wake: Waker = async (agentId, given = {}) => {
-    const keeper = place.holder();
-    if (keeper === null || keeper.pid === process.pid) {
-      return work(agentId, given);
-    }
     log.askAgain(agentId);
-    return [];
+    const keeper = place.holder();
+    return keeper === null || keeper.pid === process.pid ? work(agentId, given) : [];
   };
 
   return {
@@ -479,9 +483,9 @@ export function openIris(options: {
     login: extensions.login,
     host: machine,
     home: options.home,
-    memory: { folder: memory.folder, rulesFile: memory.rulesFile, instruct: memory.instruct, identity: memory.identity,
-      saveIdentity: memory.saveIdentity, instructionFile: memory.instructionFile,
-      saveInstructionFile: memory.saveInstructionFile, recall },
+    memory: { folder: memory.folder, rulesFile: memory.rulesFile, conventionsFile: memory.conventionsFile,
+      instruct: memory.instruct, identity: memory.identity, saveIdentity: memory.saveIdentity,
+      instructionFile: memory.instructionFile, saveInstructionFile: memory.saveInstructionFile, recall },
     timers,
     asked: outbox.asked,
     picture: outbox.picture,

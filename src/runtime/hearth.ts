@@ -6,7 +6,7 @@
  * Nothing here needs a lock. A timer fired twice records one event, and an agent at work stays
  * with whoever holds it: two hearths, or a hearth and a terminal, do not trip over each other.
  */
-import type { Agent, Log, Outside, Timers, WakeResult, Waker } from "./types.ts";
+import type { Agent, Failed, Log, Outside, Run, Timers, WakeResult, Waker } from "./types.ts";
 
 /** How often the hearth looks for something to do, when nobody else writes to the log. */
 export const PASS_EVERY_MS = 1_000;
@@ -14,7 +14,7 @@ export const PASS_EVERY_MS = 1_000;
 // How often, between passes, it asks the log whether another process wrote to it.
 const LOOK_EVERY_MS = 100;
 
-/** How long an agent is left alone after a run of its failed, before it is tried again. */
+/** How long an agent is left alone after a run of its failed, when the run named no moment itself. */
 export const RETRY_AFTER_MS = 60_000;
 
 // The reason given to runs in flight when the hearth goes down. The cycle then gives their work
@@ -115,12 +115,25 @@ function hasWork(log: Log, agent: Agent, now: Date): boolean {
   const failed = last !== undefined && last.outcome === "error" && !last.againAsked;
   // A fresh assignment or report can proceed after another job exhausted its retries.
   const freshMail = next.type === "agent" && next.attempts === 0;
-  if (failed && !freshMail && now.getTime() - Date.parse(last.endedAt ?? "") < RETRY_AFTER_MS) {
+  if (failed && !freshMail && now.getTime() < restsUntil(log, last)) {
     // Tried a moment ago and failed: whatever was wrong is given time to pass, unless a person
     // is asking for this agent now.
     return false;
   }
   return true;
+}
+
+// Until when an agent whose last run failed is left alone. A trouble that passes by itself has its
+// moment named in the log. A person who wrote since that run began, wherever they wrote from, is
+// asking now, and is not left to wait for it.
+function restsUntil(log: Log, last: Run): number {
+  const soon = Date.parse(last.endedAt ?? "") + RETRY_AFTER_MS;
+  const [step] = log.events({ agentId: last.agentId, runId: last.id, kind: "step", type: "failed", last: 1 });
+  const again = (step?.payload as Failed | undefined)?.again;
+  if (again === undefined) return soon;
+  const written = { agentId: last.agentId, kind: "in", type: "message", state: "pending", last: 1 } as const;
+  const [wrote] = log.events(written);
+  return wrote !== undefined && wrote.at > last.startedAt ? soon : Date.parse(again);
 }
 
 function report(hearth: Hearth, agent: Agent, result: WakeResult): void {

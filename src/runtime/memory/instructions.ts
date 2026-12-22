@@ -2,7 +2,7 @@
 import { createHash } from "node:crypto";
 import { chmodSync, closeSync, constants, existsSync, fstatSync, lstatSync, openSync, readFileSync, readSync } from "node:fs";
 import { renameSync, rmSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 
 export function optionalText(file: string): string {
   try {
@@ -13,13 +13,30 @@ export function optionalText(file: string): string {
   }
 }
 
+/**
+ * The file a workspace keeps its conventions in, there or not yet: what an agent is told is what
+ * its person opens and saves. The first of the two names that is a plain file is the one, because
+ * a project that has both often has one as a link to the other, and no link is followed.
+ */
+export function conventionsFile(root: string): string {
+  const files = [join(root, "AGENTS.md"), join(root, "CLAUDE.md")] as const;
+  const kind = (file: string) => {
+    try {
+      return lstatSync(file, { throwIfNoEntry: false });
+    } catch {
+      return undefined;
+    }
+  };
+  return files.find(file => kind(file)?.isFile()) ?? files.find(kind) ?? files[0];
+}
+
 /** Read only the regular file at the workspace root. Opening a pipe must never stall a wake. */
 export function workspaceText(root: string, editing = false): string {
   const skipped = (reason: string) => {
     if (editing) throw new Error(reason);
     return "(" + reason + ")";
   };
-  const file = join(root, "AGENTS.md");
+  const file = conventionsFile(root);
   let fd: number;
   try {
     if (lstatSync(file).isSymbolicLink()) return skipped("Skipped a symbolic link.");
@@ -28,14 +45,16 @@ export function workspaceText(root: string, editing = false): string {
     const code = (error as NodeJS.ErrnoException).code;
     if (code === "ENOENT") return "";
     if (code === "ELOOP") return skipped("Skipped a symbolic link.");
-    if (code === "EACCES" || code === "EPERM") return skipped("Cannot read AGENTS.md: permission denied.");
+    if (code === "EACCES" || code === "EPERM") {
+      return skipped(`Cannot read ${basename(file)}: permission denied.`);
+    }
     throw error;
   }
   try {
     if (!fstatSync(fd).isFile()) return skipped("Skipped a non-regular file.");
     const bytes = Buffer.alloc(64 * 1024 + 1);
     const length = readSync(fd, bytes, 0, bytes.length, 0);
-    if (length === bytes.length) return skipped("Skipped AGENTS.md because it exceeds 64 KiB.");
+    if (length === bytes.length) return skipped(`Skipped ${basename(file)} because it exceeds 64 KiB.`);
     const text = bytes.toString("utf8", 0, length);
     return text.includes("\0") ? skipped("Skipped a binary file.") : text;
   } finally {
@@ -49,7 +68,7 @@ export function instructionText(rulesFile: string, workspace: string): string {
   const local = workspaceText(workspace).trim();
   return [
     rules && "Your person's rules for you (your rules.md):\n" + rules,
-    local && "Project conventions (workspace AGENTS.md):\n" + local,
+    local && `Project conventions (workspace ${basename(conventionsFile(workspace))}):\n` + local,
   ].filter(Boolean).join("\n\n");
 }
 

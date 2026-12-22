@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
-import type { Event } from "../../../src/runtime/types.ts";
+import type { Event, Failed, Run } from "../../../src/runtime/types.ts";
 import { BRANCH } from "./palette.ts";
-import { factsOf, fullOf } from "./status.ts";
+import { factsOf, fullOf, stateOf } from "./status.ts";
 
 // A reply's step that read and wrote this many tokens in all, at this place in the log.
 const reply = (seq: number, tokens: number): Event => ({
@@ -48,4 +48,16 @@ test("a narrow screen keeps the last facts, and a long branch is cut", () => {
   expect(factsOf(now, 69).map((fact) => fact.text)).toEqual(["50% ctx", "Iris is down"]);
   expect(factsOf(now, 57).map((fact) => fact.text)).toEqual(["down"]);
   expect(factsOf(now, 70)[0]?.text).toBe(`${BRANCH} feature/a-very-long-branch-…`);
+});
+
+test("an agent whose model does not answer waits for it, and only one that needs a look failed", () => {
+  const now = Date.parse("2026-01-05T10:00:00Z");
+  const run = { outcome: "error", error: "service is down", endedAt: "2026-01-05T09:58:00Z" } as Run;
+  const failed = (payload: Failed) => [{ kind: "step", type: "failed", payload } as Event];
+  const state = (payload: Failed) => stateOf(run, failed(payload), 1, now, 60);
+  const again = { error: "service is down", again: "2026-01-05T10:04:30Z" };
+  expect(state(again)).toEqual({ mood: "waiting", text: "tries again in 4m: service is down" });
+  expect(state({ ...again, again: "2026-01-05T09:59:00Z" }).text).toBe("tries again now: service is down");
+  const wrong = { error: "service is down" };
+  expect(state(wrong)).toEqual({ mood: "failed", text: "failed 2m ago: service is down" });
 });

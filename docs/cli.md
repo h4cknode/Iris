@@ -100,7 +100,7 @@ Read or replace the agent’s own `system.md`, its system prompt. An agent you w
 
 `iris workspace <agent> [--file PATH|-]`
 
-Read or replace `AGENTS.md` in the agent’s workspace. Agents sharing that workspace see the same rules. The file must be regular text of at most 64 KiB. The command refuses symbolic links. Document writes check for concurrent edits made while the input is being read.
+Read or replace the conventions of the agent’s workspace: its `AGENTS.md`, or its `CLAUDE.md` when it has only that one. Agents sharing that workspace see the same rules. The file must be regular text of at most 64 KiB. The command refuses symbolic links. Document writes check for concurrent edits made while the input is being read.
 
 ## instruct
 
@@ -289,7 +289,7 @@ Enter these in the full-screen chat. Arguments containing spaces can be typed di
 | `/clear` | | Delete this conversation and start a new one. |
 | `/memory` | | Show the agent’s memory and its location. |
 | `/instruct` | `<text>` | Append a rule to this agent’s rules. |
-| `/instructions` | | Open this agent’s rules as a table, with the workspace AGENTS.md: add, edit or delete a rule. |
+| `/instructions` | | Open this agent’s rules as a table, with the conventions of its workspace: add, edit or delete a rule. |
 | `/tools` | | Inspect tool access, tool calls and personal tools. |
 | `/profile` | `[name]` | Choose or set a permission profile. |
 | `/model` | `[name]` | Browse models or select one by name. |

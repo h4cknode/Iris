@@ -44,8 +44,13 @@ export type Shown =
   | { kind: "unsummed"; reason: string }
   /** A person stopped the run. */
   | { kind: "stopped" }
-  /** A run failed, and why. What was sent is kept and tried again at the next wake. */
-  | { kind: "failed"; reason: string };
+  /** The model is asked for its reply anew, and why. `broke` is true when part of it was shown. */
+  | { kind: "again"; reason: string; broke: boolean }
+  /**
+   * A run failed, and why. What was sent is kept and tried again at the next wake. With `again` the
+   * trouble passes by itself: the agent is tried again at that moment, and as often as it takes.
+   */
+  | { kind: "failed"; reason: string; again?: string };
 
 /** What a terminal is given: one agent, one thread, the two queues, and the log to follow. */
 export type TerminalParts = {

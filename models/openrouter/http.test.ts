@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, mock, spyOn, test } from "bun:test";
-import { request } from "./http.ts";
+import { NOT_NOW, Passing, request } from "./http.ts";
 
 const originalKey = process.env.OPENROUTER_API_KEY;
 beforeEach(() => { process.env.OPENROUTER_API_KEY = "synthetic-openrouter-key"; });
@@ -25,19 +25,19 @@ test("shared-pool exhaustion names the selected model and host without forwardin
   expect(send).toHaveBeenCalledTimes(1);
 });
 
-test("a short Retry-After resends exactly the original request once", async () => {
-  const send = spyOn(globalThis, "fetch").mockResolvedValueOnce(limited("0")).mockResolvedValueOnce(Response.json({}));
-  expect((await request("/chat/completions", input)).ok).toBe(true);
-  expect(send.mock.calls[0]).toEqual(send.mock.calls[1]);
-  expect(send).toHaveBeenCalledTimes(2);
-});
-
-test("repeated limits stop after one retry, longer delays are reported immediately", async () => {
-  const send = spyOn(globalThis, "fetch").mockResolvedValueOnce(limited("0")).mockResolvedValueOnce(limited("0"));
-  await expect(request("/chat/completions", input)).rejects.toThrow("Retry-After: 0s");
-  expect(send).toHaveBeenCalledTimes(2);
-  send.mockClear();
+test("a request is sent once: a failure says whether it may pass, and how long to wait", async () => {
+  const send = spyOn(globalThis, "fetch");
+  const failed = () => request("/chat/completions", input).then(() => null, (error: unknown) => error);
+  const sent = async (status: number) => {
+    send.mockResolvedValueOnce(Response.json({ error: { message: "No" } }, { status }));
+    return failed();
+  };
   send.mockResolvedValueOnce(limited("120"));
-  await expect(request("/chat/completions", input)).rejects.toThrow("Retry-After: 120s");
-  expect(send).toHaveBeenCalledTimes(1);
+  expect(await failed()).toMatchObject({ exit: NOT_NOW, wait: 120 });
+  expect(await sent(503)).toMatchObject({ exit: NOT_NOW, wait: 0 });
+  send.mockRejectedValueOnce(new Error("Unable to connect"));
+  const gone = "OpenRouter cannot be reached: Unable to connect";
+  expect(await failed()).toMatchObject({ exit: NOT_NOW, message: gone });
+  expect(await sent(402)).not.toBeInstanceOf(Passing);
+  expect(send).toHaveBeenCalledTimes(4);
 });

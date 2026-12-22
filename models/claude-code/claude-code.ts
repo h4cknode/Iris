@@ -17,7 +17,26 @@ type Content = Anthropic.Messages.ContentBlockParam;
 type Message = Anthropic.Messages.MessageParam;
 type Shown = Anthropic.Messages.TextBlockParam | Anthropic.Messages.ImageBlockParam;
 type Media = Anthropic.Messages.Base64ImageSource["media_type"];
+// What the log keeps of a reply for this program: its blocks as they came, and whether they were
+// asked for with `drop_block`. What follows them in the conversation then is too.
+type Native = { provider: string; data: unknown; loose?: boolean };
 const provider = "claude-code";
+// The person gave the agent a tool, or edited its identity: the reasoning so far followed something
+// else, and the service refuses the whole conversation with these words, now and for good. Told to
+// drop such a block, it leaves that reasoning out and answers.
+const BOUND = /The block is bound to a different conversation/;
+const LOOSE_BETA = "thinking-binding-controls-2026-08-01";
+const LOOSE = { block_binding: { prefix_mismatch_behavior: "drop_block" } };
+// What a model says that does not think this way, and one that knows nothing of dropping a block.
+const UNTHINKING = /adaptive thinking is not supported on this model|thinking.*display|display.*thinking/i;
+const UNKNOWN = /Extra inputs are not permitted/;
+// How the program ends when its service gave nothing of a reply and may in a while, or broke it off
+// after it had begun. Iris asks again after either: the program never waits by itself.
+const NOT_NOW = 75;
+const BROKE_OFF = 74;
+
+// How far the request had come: the service had answered, and its reply had begun.
+let came: "nothing" | "answer" | "reply" = "nothing";
 
 function emit(value: object): void {
   process.stdout.write(JSON.stringify(value) + "\n");
@@ -115,26 +134,30 @@ async function model(): Promise<void> {
   }
   loadClaudeCliVersion();
   let auth = await credentials();
-  let streamed = false;
   let refreshed = false;
   let versionRetried = false;
+  let loosened = false;
   // Only forward an explicit choice on models verified to accept all five levels.
   const effort = /^claude-(?:sonnet|opus)-5-5(?:-\d{8})?$/.test(asked.model) ? asked.settings?.effort : undefined;
   const limit = asked.settings?.maxTokens;
   let thinking = /claude-(?:sonnet-5|opus-5|fable-5|mythos-5)(?![0-9])/i.test(asked.model);
+  const last = asked.turns.findLast(turn => turn.role === "assistant")?.native as Native | undefined;
+  let loose = last?.provider === provider && last.loose === true;
   for (;;) {
+    const betas = ["claude-code-20250219", "oauth-2025-04-20", ...(loose ? [LOOSE_BETA] : [])];
+    const how = { type: "adaptive" as const, ...(thinking && { display: "summarized" as const }) };
     try {
       const client = new Anthropic({
         authToken: auth.access, maxRetries: 0,
         baseURL: process.env.ANTHROPIC_BASE_URL,
-        defaultHeaders: { "anthropic-beta": "claude-code-20250219,oauth-2025-04-20",
-          "user-agent": claudeCliUserAgent(), "x-app": "cli" },
+        defaultHeaders: {
+          "anthropic-beta": betas.join(), "user-agent": claudeCliUserAgent(), "x-app": "cli" },
       });
       const stream = client.messages.stream({
         model: asked.model,
         max_tokens: limit && Number.isSafeInteger(limit) && limit > 0 ? limit : 64000,
         ...(effort && { output_config: { effort } }),
-        ...(thinking ? { thinking: { type: "adaptive" as const, display: "summarized" as const } } : {}),
+        ...((thinking || loose) && { thinking: { ...how, ...(loose && LOOSE) } }),
         // The system text is cached on its own, and the growing conversation after it: without
         // this a long conversation is read again at full price on every request. Kept an hour:
         // a person writes to an agent that is always on minutes apart, more often than seconds.
@@ -149,7 +172,9 @@ async function model(): Promise<void> {
         })),
         messages: messagesOf(asked.turns, names),
       });
-      stream.on("text", text => { streamed = true; emit({ text }); });
+      stream.once("connect", () => came = "answer");
+      stream.once("streamEvent", () => came = "reply");
+      stream.on("text", text => emit({ text }));
       const answer = await stream.finalMessage();
       const calls = answer.content.flatMap(block => block.type === "tool_use" ?
         [{ id: block.id, name: original.get(block.name) ?? block.name, input: block.input }] : []);
@@ -166,9 +191,10 @@ async function model(): Promise<void> {
           if (calls.length) stop = "tools";
           break;
       }
+      const native: Native = { provider, data: answer.content, ...(loose && { loose }) };
       const reply: ModelReply = {
         text: answer.content.flatMap(block => block.type === "text" ? [block.text] : []).join(""),
-        calls, stop, native: { provider, data: answer.content }, model: answer.model,
+        calls, stop, native, model: answer.model,
         usage: { input: answer.usage.input_tokens, output: answer.usage.output_tokens,
           cacheRead: answer.usage.cache_read_input_tokens ?? 0, cacheWrite: answer.usage.cache_creation_input_tokens ?? 0 },
       };
@@ -179,16 +205,25 @@ async function model(): Promise<void> {
       emit({ reply });
       return;
     } catch (error) {
-      if (!(error instanceof Anthropic.APIError) || streamed) throw error;
+      if (!(error instanceof Anthropic.APIError) || came !== "nothing") throw error;
       const version = !versionRetried && requiredClaudeCliVersion(error);
       if (version) {
         versionRetried = true;
         learnClaudeCliVersion(version);
         continue;
       }
-      if (thinking && /adaptive thinking is not supported on this model|thinking.*display|display.*thinking/i
-        .test(error.message)) {
+      if ((thinking || loose) && UNTHINKING.test(error.message)) {
         thinking = false;
+        loose = false;
+        continue;
+      }
+      if (loose && UNKNOWN.test(error.message)) {
+        loose = false;
+        continue;
+      }
+      if (!loosened && BOUND.test(error.message)) {
+        loosened = true;
+        loose = true;
         continue;
       }
       if (error.status !== 401 || refreshed) throw error;
@@ -196,6 +231,23 @@ async function model(): Promise<void> {
       auth = await credentials(auth.access);
     }
   }
+}
+
+// The exit code of a failure: whether asking again may help, and what it would cost.
+function codeOf(error: unknown): number {
+  // A tool input that is not JSON at all ends here too: only a reply asked for anew can mend it.
+  if (came === "reply") return error instanceof Anthropic.AnthropicError ? BROKE_OFF : 1;
+  if (error instanceof Anthropic.APIConnectionError) return NOT_NOW;
+  // What renews the sign-in names its status too.
+  const { status, type, headers } = error as Partial<InstanceType<typeof Anthropic.APIError>>;
+  if (status === undefined) {
+    // An answer that was an error in place of a reply, or was cut before one.
+    const passes = !type || /overloaded|api_error|timeout|rate_limit/.test(type);
+    return came === "answer" && passes ? NOT_NOW : 1;
+  }
+  if (status === 429) return NOT_NOW;
+  if (headers?.get("x-should-retry") === "false") return 1;
+  return status === 408 || status === 409 || status >= 500 ? NOT_NOW : 1;
 }
 
 try {
@@ -206,6 +258,11 @@ try {
   else throw new Error("Expected login, model or claude_usage.");
   process.stdout.write("", () => process.exit(0));
 } catch (error) {
-  const message = error instanceof Error ? error.message : String(error);
-  process.stderr.write(message.replace(/\s+/g, " ") + "\n", () => process.exit(1));
+  const api = error instanceof Anthropic.APIError ? error : null;
+  const plain = error instanceof Error ? error.message : String(error);
+  const said = api?.apiMessage ? `${api.status ?? api.type}: ${api.apiMessage}` : plain;
+  const wait = Number(api?.headers?.get("retry-after")) || 0;
+  process.stderr.write(said.replace(/\s+/g, " ") + "\n", () => {
+    process.stdout.write(wait > 0 ? JSON.stringify({ wait }) + "\n" : "", () => process.exit(codeOf(error)));
+  });
 }

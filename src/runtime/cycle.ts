@@ -7,7 +7,7 @@
  */
 import { createHash } from "node:crypto";
 import type { Agent, Batch, Emitted, Event, Inbox, Log, Loop, ModelReply } from "./types.ts";
-import type { Run, RunOutcome, Summary, WakeResult } from "./types.ts";
+import type { Passing, Run, RunOutcome, Summary, WakeResult } from "./types.ts";
 
 /** How long a run holds its agent without a renewal. A live run renews it three times per lease. */
 export const DEFAULT_LEASE_MS = 30_000;
@@ -29,6 +29,8 @@ export type WakeOptions = { leaseMs?: number; signal?: AbortSignal };
 export const LEAVING = "leaving";
 
 type Started = { status: "started"; run: Run; batch: Batch; events: Event[] };
+// Why the loop failed. `later` is there when its trouble passes by itself, as `Passing` says.
+type Failure = { error: string; later?: number };
 type FailureKind = "failed" | "stopped" | "left";
 
 /** Wake the agent for at most one run. A failing loop ends the run as "error"; it is not rethrown. */
@@ -113,15 +115,15 @@ function begin(agent: Agent, blocks: Blocks, leaseMs: number): WakeResult | Star
   return { status: "started", run, batch, events };
 }
 
-// Runs the loop while a heartbeat keeps the lease alive. Returns the failure message, or null,
-// and whether the run was asked to stop through the log.
+// Runs the loop while a heartbeat keeps the lease alive. Returns why it failed, or null, and
+// whether the run was asked to stop through the log.
 async function work(
   agent: Agent,
   start: Started,
   blocks: Blocks,
   signal: AbortSignal | undefined,
   leaseMs: number,
-): Promise<{ failure: string | null; asked: boolean }> {
+): Promise<{ failure: Failure | null; asked: boolean }> {
   const { log, loop } = blocks;
   const { run } = start;
   // The loop's own signal: it stops when the caller asks, and when another wake has taken the agent.
@@ -231,7 +233,8 @@ async function work(
     });
     return { failure: null, asked };
   } catch (error) {
-    return { failure: error instanceof Error ? error.message : String(error), asked };
+    const { later } = (error ?? {}) as Partial<Passing>;
+    return { failure: { error: error instanceof Error ? error.message : String(error), later }, asked };
   } finally {
     clearInterval(heartbeat);
     clearInterval(looking);
@@ -269,7 +272,7 @@ function finish(
   blocks: Blocks,
   run: Run,
   events: readonly Event[],
-  failure: string | null,
+  failure: Failure | null,
   how: FailureKind,
 ): void {
   const { log, inbox } = blocks;
@@ -297,10 +300,10 @@ function finish(
     log.endRun(run.id, "stopped");
   } else {
     // The failure is part of the conversation too: whoever follows it sees why nothing came.
-    inbox.release(events, failure);
+    const failed = inbox.failed(run, events, failure.error, failure.later);
     const where = { agentId: run.agentId, sessionId: run.sessionId, runId: run.id };
-    log.append({ ...where, kind: "step", type: "failed", payload: { error: failure } });
-    log.endRun(run.id, "error", failure);
+    log.append({ ...where, kind: "step", type: "failed", payload: failed });
+    log.endRun(run.id, "error", failure.error);
   }
 }
 

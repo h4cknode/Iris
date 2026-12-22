@@ -58,12 +58,37 @@ export function plain(write: (text: string) => void): (piece: Shown) => void {
       case "stopped":
         write("  (stopped)\n");
         break;
-      case "failed":
-        write(`  ! The run failed: ${piece.reason}\n`);
-        write("    What you sent is kept. Press Enter to try again: three tries in all.\n");
+      case "again":
+        write(`  (the model is asked again: ${piece.reason})\n`);
         break;
+      case "failed": {
+        const [wrong, kept] = failureWords(piece.reason, piece.again);
+        write(`  ! ${wrong}\n    ${kept}\n`);
+        break;
+      }
     }
   };
+}
+
+/**
+ * A run that failed, in the words of every terminal: what went wrong, and what becomes of what was
+ * sent. `again` is when it is tried again, for a trouble that passes by itself.
+ */
+export function failureWords(reason: string, again?: string): [wrong: string, kept: string] {
+  if (again === undefined) {
+    const kept = "What you sent is kept. Press Enter to try again: three tries in all.";
+    return [`The run failed: ${reason}`, kept];
+  }
+  const kept = `What you sent is kept: it is tried again at ${clock(again)}, and until it goes through.`;
+  return [`The model does not answer now: ${reason}`, `${kept} Press Enter to try now.`];
+}
+
+// A moment as a person reads a clock: the time, and the day when it is not today.
+function clock(iso: string): string {
+  const at = new Date(iso);
+  const time = at.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" });
+  const day = at.toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short" });
+  return at.toDateString() === new Date().toDateString() ? time : `${time} on ${day}`;
 }
 
 function brief(input: unknown): string {

@@ -3,7 +3,7 @@
  * how it is on the Agents screen, and what it is doing under a conversation. Pure, so that an
  * example can call it with a fixed clock.
  */
-import type { Event, ModelReply, Run, ToolResult } from "../../../src/runtime/types.ts";
+import type { Event, Failed, ModelReply, Run, ToolResult } from "../../../src/runtime/types.ts";
 import { BRANCH } from "./palette.ts";
 import type { Mood, Tone } from "./palette.ts";
 import { toolLine } from "./tool_line.ts";
@@ -58,8 +58,15 @@ export function stateOf(
     return { mood: "working", text: `${doing} · ${working}` };
   }
   if (last?.outcome === "error") {
-    const when = ago(last.endedAt ?? last.leaseUntil, now);
     const why = last.error ?? "no reason was recorded";
+    const again = (steps.findLast((step) => step.type === "failed")?.payload as Failed | undefined)?.again;
+    if (again !== undefined) {
+      // Nothing is asked of the person: it waits for its model, and goes on by itself.
+      const left = Date.parse(again) - now;
+      const when = left > 0 ? `in ${span(left)}` : "now";
+      return { mood: "waiting", text: clip(`tries again ${when}: ${why}`, width) };
+    }
+    const when = ago(last.endedAt ?? last.leaseUntil, now);
     return { mood: "failed", text: clip(`failed ${when}: ${why}`, width) };
   }
   if (waiting > 0) {
@@ -96,9 +103,13 @@ export function activityOf(run: Run, steps: readonly Event[]): string {
   if (run.typing !== "") {
     return "writing";
   }
-  if (steps.at(-1)?.type === "summing") {
+  const newest = steps.at(-1);
+  if (newest?.type === "summing") {
     // The answer is out already: this is the agent putting a long conversation in a few words.
     return "summing up the conversation";
+  }
+  if (newest?.type === "again") {
+    return `asking the model again: ${(newest.payload as Failed).error}`;
   }
   // The newest reply that asked for tools, or the calls the person has just said yes to, and the
   // first of them that has no result yet.

@@ -211,10 +211,11 @@ export function Agents(props: AgentsProps): ReactElement {
       </Box>
     );
   }
-  // Asked for every agent, every second: only its newest run, and the steps of one in flight.
+  // Asked for every agent, every second: only its newest run, and the steps of one in flight, or
+  // of one that failed, which say when it is tried again.
   const found = agents.map((agent) => {
     const [last] = iris.runs(agent.id, 1);
-    const open = last !== undefined && last.endedAt === null;
+    const open = last !== undefined && (last.endedAt === null || last.outcome === "error");
     // By conversation too, so that the log reads them from the end of it and stops there.
     const where = open ? { agentId: agent.id, sessionId: last.sessionId, runId: last.id } : null;
     const steps = where === null ? [] : iris.events({ ...where, kind: "step", last: 24 });

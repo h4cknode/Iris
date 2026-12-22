@@ -91,8 +91,11 @@ export type ChatMessage = {
   running?: boolean;
   /** It is writing words now, the last of `parts`, and not thinking or using a tool. */
   writing?: boolean;
-  /** The run did not end by itself. */
-  ended?: { how: "stopped" | "failed"; why?: string };
+  /**
+   * The run did not end by itself. `again` is when the agent is tried again without anyone asking:
+   * its model does not answer now, and what was sent waits.
+   */
+  ended?: { how: "stopped" | "failed"; why?: string; again?: string };
 };
 
 export type ChatPart =

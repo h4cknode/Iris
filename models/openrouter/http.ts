@@ -1,5 +1,14 @@
 const api = "https://openrouter.ai/api/v1";
-const shortWaitSeconds = 10;
+
+/** The exit code of a failure that may pass, when nothing of an answer had come. */
+export const NOT_NOW = 75;
+/** And when the answer broke off. Iris asks again after either: the program never waits by itself. */
+export const BROKE_OFF = 74;
+
+/** A failure that may pass. `wait` is how many seconds the service asked to be left alone. */
+export class Passing extends Error {
+  constructor(message: string, readonly exit: number, readonly wait = 0) { super(message); }
+}
 
 /** Fields in OpenRouter's error envelope that identify a limit without quoting upstream logs. */
 export type ErrorBody = {
@@ -31,10 +40,12 @@ export function providerError(status: number, body?: ErrorBody, model?: string, 
     if (seconds !== undefined) reason += ` Retry-After: ${seconds}s.`;
   }
   const message = `OpenRouter HTTP ${status}${target}: ${reason}`;
-  return new Error((key ? message.replaceAll(key, "[redacted]") : message).replace(/\s+/g, " ").slice(0, 550));
+  const said = (key ? message.replaceAll(key, "[redacted]") : message).replace(/\s+/g, " ").slice(0, 550);
+  const passes = status === 408 || status === 429 || status >= 500;
+  return passes ? new Passing(said, NOT_NOW, seconds) : new Error(said);
 }
 
-/** A short, explicit cooldown can be retried once within the same model call and price ceiling. */
+/** Ask OpenRouter for something, once. Rejects with what it said, or with why it cannot be reached. */
 export async function request(path: string, body?: { model: string; [key: string]: unknown }): Promise<Response> {
   const key = process.env.OPENROUTER_API_KEY;
   if (!key) throw new Error("Set OPENROUTER_API_KEY in the OpenRouter extension.");
@@ -44,13 +55,9 @@ export async function request(path: string, body?: { model: string; [key: string
     body: body ? JSON.stringify(body) : undefined,
     signal: AbortSignal.timeout(body ? 600_000 : 25_000),
   };
-  let response = await fetch(api + path, init);
-  const delay = retrySeconds(response.headers.get("retry-after"));
-  if (response.status === 429 && delay !== undefined && delay <= shortWaitSeconds) {
-    await response.body?.cancel();
-    await Bun.sleep(delay * 1000);
-    response = await fetch(api + path, init);
-  }
+  const response = await fetch(api + path, init).catch((error: Error) => {
+    throw new Passing(`OpenRouter cannot be reached: ${error.message}`, NOT_NOW);
+  });
   if (!response.ok) {
     const data = await response.json().catch(() => null) as { error?: ErrorBody } | null;
     throw providerError(response.status, data?.error, body?.model, retrySeconds(response.headers.get("retry-after")));

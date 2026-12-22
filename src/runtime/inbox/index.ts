@@ -3,6 +3,7 @@
  * over the "in" events of the log and the rules for grouping them into batches.
  */
 import type { AgentLetter, Batch, Event, IncomingEvent, Inbox, Log, Run } from "../types.ts";
+import { failedOf } from "./again.ts";
 import { assigned, deliveredIn, finishWork, report } from "./letters.ts";
 import { verifyScope } from "./scope.ts";
 export { scopedNews, runScope } from "./scope.ts";
@@ -164,6 +165,12 @@ export function createInbox(log: Log): Inbox {
           if (task && reason !== null) report(log, this.add, task, "blocked", reason);
         }
       });
+    },
+
+    failed(run, events, error, later) {
+      const failed = failedOf(log, run, events[0], { error, later }, Date.now());
+      this.release(events, failed.again === undefined ? error : null);
+      return failed;
     },
   };
 }

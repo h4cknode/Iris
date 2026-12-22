@@ -10,7 +10,8 @@
  * business: plain.ts prints it as a command line does, and a full-screen interface draws its own.
  * contract.ts holds what an interface is given: the terminal, and the pieces it is shown.
  */
-import type { AgentLetter, Event, Message, ModelReply, Question, Run, Summary, ToolResult } from "../types.ts";
+import type { AgentLetter, Event, Failed, Message, ModelReply, Question } from "../types.ts";
+import type { Run, Summary, ToolResult } from "../types.ts";
 import { currentAnswer, predict } from "./suggestions.ts";
 import { lineOf } from "./answer.ts";
 import { choose } from "./card.ts";
@@ -144,6 +145,10 @@ export function createTerminal(parts: TerminalParts): Terminal {
     }
   };
 
+  const fell = (failed: Partial<Failed> | null): void => {
+    show({ kind: "failed", reason: failed?.error ?? "no reason was recorded", again: failed?.again });
+  };
+
   const handle = (event: Event): void => {
     if (parts.onSuggestion && (event.kind === "in" || event.kind === "out")) {
       discardSuggestion();
@@ -171,9 +176,12 @@ export function createTerminal(parts: TerminalParts): Terminal {
       if (result.isError) show({ kind: "tool_failed", output: result.output });
     } else if (event.type !== "memory" && event.type !== "where") {
       // Any other step ends what was being typed. Two of them end the waiting too.
+      const broke = typed !== "";
       closeTyping();
       spoken = "";
-      if (event.type === "summary") {
+      if (event.type === "again") {
+        show({ kind: "again", reason: (event.payload as { error: string }).error, broke });
+      } else if (event.type === "summary") {
         show({ kind: "summed", tokens: (event.payload as Summary).tokens });
       } else if (event.type === "summary_failed") {
         const reason = (event.payload as { error?: string } | null)?.error;
@@ -183,10 +191,22 @@ export function createTerminal(parts: TerminalParts): Terminal {
         show({ kind: "stopped" });
       } else if (event.type === "failed") {
         ended = true;
-        const reason = (event.payload as { error?: string } | null)?.error;
-        show({ kind: "failed", reason: reason ?? "no reason was recorded" });
+        const failed = event.payload as Partial<Failed> | null;
+        if (failed?.told !== true) fell(failed);
       }
     }
+  };
+
+  // The agent was asked at `since` and could not work, for a trouble that passes by itself: asking
+  // it again at once is no use. What waits here waits with the rest, and is told so. True then.
+  const troubled = (since: number): boolean => {
+    const [step] = log.events({ agentId: agent.id, kind: "step", type: "failed", last: 1 });
+    const failed = step?.payload as Failed | undefined;
+    if (failed?.again === undefined || Date.parse(step!.at) < since) return false;
+    ended = true;
+    worked.add(step!.runId!);
+    fell(failed);
+    return true;
   };
 
   const watch = (): boolean => {
@@ -280,7 +300,7 @@ export function createTerminal(parts: TerminalParts): Terminal {
     rouse();
     while ((watch() || waking) && !ended && !closed && failure === null) {
       // Something waits and nobody is at it: whoever was asked had the agent busy. Ask again.
-      if (!waking && flight() === null && Date.now() - asked > ASK_AGAIN_MS) {
+      if (!waking && flight() === null && Date.now() - asked > ASK_AGAIN_MS && !troubled(asked)) {
         rouse();
       }
       await new Promise((resolve) => setTimeout(resolve, LOOK_EVERY_MS));

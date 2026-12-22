@@ -14,7 +14,7 @@
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import type { Credentials } from "./account.ts";
-import { Plain, number, plainly, record, text, unreached } from "./account.ts";
+import { Passing, Plain, number, plainly, record, text, unreached } from "./account.ts";
 import type { Asked, Call, Reply, Result, Turn } from "./chatgpt.ts";
 
 // What a reply hands back on later requests: the items of the answer, and the model they are for.
@@ -27,6 +27,9 @@ const PROVIDER = "chatgpt";
 const EFFORT = "medium";
 // The longest the service may stay silent before it answers, or in the middle of an answer.
 const SILENT_MS = 10 * 60_000;
+
+/** Whether part of an answer has come: a failure after that is an answer that broke off. */
+export let begun = false;
 
 /** Send the conversation to the model service. What it answers is the caller's to read. */
 export async function send(asked: Asked, credentials: Credentials): Promise<Response> {
@@ -51,7 +54,7 @@ export async function send(asked: Asked, credentials: Credentials): Promise<Resp
       signal: stop.signal,
     });
   } catch (error) {
-    throw new Plain(`ChatGPT cannot be reached: ${unreached(error)}`);
+    throw new Passing(`ChatGPT cannot be reached: ${unreached(error)}`);
   } finally {
     clearTimeout(timer);
   }
@@ -66,8 +69,8 @@ export async function refusal(response: Response, asked: Asked, credentials: Cre
     // Not JSON: a page from something in between. The status says enough.
   }
   const error = { message: body.detail ?? body.message, ...record(body.error) };
-  const line = lineOf(error, response.status, asked, credentials, response.headers.get("retry-after"));
-  return new Plain(line);
+  const seconds = Number(response.headers.get("retry-after")) || 0;
+  return failure(error, response.status, asked, credentials, seconds);
 }
 
 /** Read the streamed answer into a reply, handing each piece of text to `piece` as it comes. */
@@ -83,6 +86,7 @@ export async function read(
   let writing = "";
   for await (const event of events(response)) {
     const type = text(event.type);
+    begun ||= type.startsWith("response.output");
     if (type === "response.output_text.delta" && text(event.delta) !== "") {
       const apart = writing !== "" && text(event.item_id) !== writing;
       piece(`${apart ? "\n\n" : ""}${text(event.delta)}`);
@@ -94,11 +98,11 @@ export async function read(
       break;
     } else if (type === "response.failed" || type === "error") {
       const error = type === "error" ? event : record(record(event.response).error);
-      throw new Plain(lineOf(error, 0, asked, credentials, null));
+      throw failure(error, 0, asked, credentials, 0);
     }
   }
   if (end === null) {
-    throw new Plain("ChatGPT's answer broke off before its end: try again.");
+    throw new Passing("ChatGPT's answer broke off before its end.");
   }
   return replyOf(items, end, asked);
 }
@@ -226,7 +230,7 @@ function eventOf(data: string): Item {
   try {
     return record(JSON.parse(data));
   } catch {
-    throw new Plain("ChatGPT sent an answer this program cannot read: try again.");
+    throw new Passing("ChatGPT sent an answer this program cannot read.");
   }
 }
 
@@ -234,11 +238,11 @@ function eventOf(data: string): Item {
 async function within<T>(reading: Promise<T>): Promise<T> {
   let timer: ReturnType<typeof setTimeout> | undefined;
   const silent = new Promise<never>((_, reject) => {
-    const why = new Plain("ChatGPT stopped answering midway: try again.");
+    const why = new Passing("ChatGPT stopped answering midway.");
     timer = setTimeout(() => reject(why), SILENT_MS);
   });
   const broken = reading.catch((error: unknown) => {
-    throw new Plain(`ChatGPT's answer broke off before its end: ${unreached(error)}. Try again.`);
+    throw new Passing(`ChatGPT's answer broke off before its end: ${unreached(error)}.`);
   });
   try {
     return await Promise.race([broken, silent]);
@@ -315,41 +319,42 @@ function stopOf(reason: string, refused: string, calls: number): Reply["stop"] {
   return calls > 0 ? "tools" : "done";
 }
 
-// One line for what the service said went wrong. `status` is 0 for an answer that failed midway.
-function lineOf(error: Item, status: number, asked: Asked, kept: Credentials, retry: string | null): string {
+// What the service said went wrong, in one line. `status` is 0 for an answer that failed midway, and
+// `seconds` is how long the service asked to be left alone, 0 when it did not say.
+function failure(error: Item, status: number, asked: Asked, kept: Credentials, seconds: number): Plain {
   const code = text(error.code) || (error.type === "error" ? "" : text(error.type));
   const words = plainly(text(error.message), [kept.access, kept.refresh, kept.idToken]);
   if (code === "usage_limit_reached" || /usage limit/i.test(words)) {
-    return limitOf(error, retry);
+    return limit(error, seconds);
   }
   if (code === "context_length_exceeded") {
-    return `The conversation is too long for ${asked.model} to read at once: it needs summing up first.`;
+    const long = `The conversation is too long for ${asked.model} to read at once`;
+    return new Plain(`${long}: it needs summing up first.`);
   }
-  const why = words || code;
+  const why = words || code ? `: ${words || code}` : "";
   if (status === 429) {
-    const seconds = Number(retry);
-    return `ChatGPT asks to slow down: try again in ${seconds > 0 ? `${seconds} seconds` : "a minute"}.`;
+    return new Passing("ChatGPT asks to slow down.", seconds);
   }
   if (status === 0) {
-    return `ChatGPT could not finish the answer${why === "" ? "" : `: ${why}`}. Try again.`;
+    const line = `ChatGPT could not finish the answer${why}.`;
+    return /server|overloaded|rate_limit|slow_down|timeout/.test(code) ? new Passing(line) : new Plain(line);
   }
   if (status >= 500) {
-    return `ChatGPT is failing (${status})${why === "" ? "" : `: ${why}`}. Try again in a while.`;
+    return new Passing(`ChatGPT is failing (${status})${why}.`, seconds);
   }
-  return `ChatGPT refuses the request (${status})${why === "" ? "" : `: ${why}`}.`;
+  return new Plain(`ChatGPT refuses the request (${status})${why}.`);
 }
 
 // The plan's limit, and when it lifts. The service says when as a moment, or as seconds from now.
-function limitOf(error: Item, retry: string | null): string {
-  const seconds = number(error.resets_in_seconds) || Number(retry ?? "") || 0;
-  const at = number(error.resets_at) > 0 ? number(error.resets_at) * 1000 : Date.now() + seconds * 1000;
+function limit(error: Item, seconds: number): Passing {
+  const left = number(error.resets_in_seconds) || seconds;
+  const at = number(error.resets_at) > 0 ? number(error.resets_at) * 1000 : Date.now() + left * 1000;
   const plan = text(error.plan_type);
   const named = `${plan.charAt(0).toUpperCase()}${plan.slice(1)}`;
   const whose = plan === "" ? "The ChatGPT plan's" : `The ChatGPT ${named} plan's`;
-  if (at <= Date.now()) {
-    return `${whose} limit is reached: try again later.`;
-  }
-  return `${whose} limit is reached until ${clock(at)}.`;
+  const wait = Math.ceil((at - Date.now()) / 1000);
+  return wait > 0 ? new Passing(`${whose} limit is reached until ${clock(at)}.`, wait)
+    : new Passing(`${whose} limit is reached.`);
 }
 
 // A moment as a person reads a clock: the time today, the day and time later on. Rounded up, so

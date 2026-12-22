@@ -16,13 +16,14 @@
  * CHATGPT_USAGE, where the plan's usage is read.
  *
  * Every failure ends in one line on standard error that says what to do, and never holds a token.
+ * The exit code says whether asking again may help. That is Iris's to do: the program never waits.
  * The program can be ended at any moment: nothing it keeps needs a clean exit.
  */
 import { createHash, randomBytes } from "node:crypto";
 import { createInterface } from "node:readline";
-import { AUTH, CLIENT, Plain, SIGN_IN_AGAIN, fresh, logout, renew, signIn, signOut, text } from "./account.ts";
-import { tokens } from "./account.ts";
-import { read, refusal, send } from "./responses.ts";
+import { AUTH, CLIENT, Passing, Plain, SIGN_IN_AGAIN, fresh, logout, renew, signIn } from "./account.ts";
+import { signOut, text, tokens } from "./account.ts";
+import { begun, read, refusal, send } from "./responses.ts";
 import { usage } from "./usage.ts";
 
 /** A request to run one tool. */
@@ -64,6 +65,10 @@ const PORT = 1455;
 const BACK = `http://localhost:${PORT}/auth/callback`;
 const SCOPE = "openid profile email offline_access";
 const SIGN_IN_MS = 15 * 60_000;
+// The exit codes of a failure that may pass: nothing of an answer had come, or it broke off after
+// it had begun.
+const NOT_NOW = 75;
+const BROKE_OFF = 74;
 const ASK =
   `If the browser does not come back here by itself, paste the address it ended on. It starts ` +
   `with http://localhost:${PORT}, and its page may not load. Leave it empty to give up.`;
@@ -242,5 +247,12 @@ function finish(): void {
 function fail(error: unknown): void {
   const said = error instanceof Error ? error.message : String(error);
   const why = error instanceof Plain ? said : `The ChatGPT extension failed: ${said}`;
-  process.stderr.write(`${why.replace(/\s+/g, " ").trim()}\n`, () => process.exit(1));
+  const wait = error instanceof Passing ? error.wait : 0;
+  let code = 1;
+  if (error instanceof Passing) {
+    code = begun ? BROKE_OFF : NOT_NOW;
+  }
+  process.stderr.write(`${why.replace(/\s+/g, " ").trim()}\n`, () => {
+    process.stdout.write(wait > 0 ? `${JSON.stringify({ wait })}\n` : "", () => process.exit(code));
+  });
 }

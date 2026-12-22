@@ -90,8 +90,10 @@ What does not work yet, or works with a limit, is written here.
 - A summary loses detail. The exact words remain in the event log, but the agent must go
   to search for them: what really matters is in memory.
 - Each summary is an extra call to the model.
-- The length is known by call made: only one huge result of a tool can exceed what the
-  model reads before it can be summed up.
+- The length is known by call made. With a model that reads little at once, many long
+  results asked for together can exceed what it reads before the conversation can be summed up.
+- An agent moved to a model that reads less than its conversation already holds cannot go on
+  there. Give it back a model that reads all of it, or begin a new conversation.
 - With a provider who doesn't say how many tokens he read, the length is estimated by
   the text, four characters per token.
 - Esc while the agent resumes the run: the answer has already arrived, but in the
@@ -112,7 +114,14 @@ What does not work yet, or works with a limit, is written here.
   hold every word, newest first. That was checked on macOS only.
 - The tools asked together are executed one at a time.
 - An event that continues to fail keeps those who arrived after, until it has exhausted
-  the attempts.
+  the attempts. When its model does not answer, that can take a day. A request that a service
+  answers every time with an error of its own, without saying the request is wrong, looks like
+  a service that is down: delete the conversation to leave it.
+- A run that fails over a message from a channel is said at the terminal, in the app and in the
+  log, not in that channel. Whoever wrote from there sees only that no reply comes yet.
+- Some models keep signed reasoning in a conversation, and their service accepts it only while
+  what came before it is the same. A change to the agent's tools, identity or profile, or a newer
+  Iris, makes the service drop that reasoning. The words and the results stay.
 - By stopping a run while the model writes, the text already appeared does not remain in
   the event log.
 - If the process dies just as it records a message, the agent can repeat it: twice,
@@ -129,9 +138,9 @@ What does not work yet, or works with a limit, is written here.
 - The general conversation is the first one you wrote, and you don't choose.
 - A control born before this rule does not know where it was born: its news enters the
   general.
-- A shared workspace also shares its conventions. `AGENTS.md` Iris accepts a regular
-  text file of up to 64 KiB. A link, a binary file or too large file is reported in
-  context and ignored.
+- A shared workspace also shares its conventions. As `AGENTS.md`, or `CLAUDE.md`, Iris accepts a
+  regular text file of up to 64 KiB. A link, a binary file or too large file is reported in
+  context and ignored. Of a project that has both files, only `AGENTS.md` is read.
 - The list of agents shows the mission assigned to creation. The current identity is
   visible with `i` on the agent.
 - Not even the name changes. Where your agent was already called `iris`, the assistant

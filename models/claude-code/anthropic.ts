@@ -130,6 +130,9 @@ async function postJson(url: string, body: Record<string, string | number>): Pro
     headers: { "Content-Type": "application/json", Accept: "application/json" },
     body: JSON.stringify(body),
     signal: AbortSignal.timeout(30_000),
+  }).catch((error) => {
+    // Nobody answered: the sign-in is as good as before, and the program says so by its status.
+    throw Object.assign(new Error(`Claude cannot be reached: ${(error as Error).message}`), { status: 503 });
   });
   const text = await res.text();
   if (!res.ok) {

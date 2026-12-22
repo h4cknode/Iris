@@ -27,6 +27,11 @@ export type Credentials = {
 /** A failure a person can act on. Its message is the one line the program ends with. */
 export class Plain extends Error {}
 
+/** One that may pass by itself. `wait` is how many seconds the service asked to be left alone. */
+export class Passing extends Plain {
+  constructor(message: string, readonly wait = 0) { super(message); }
+}
+
 /** The sign-in service. An example points it at a stand-in. */
 export const AUTH = process.env.CHATGPT_AUTH ?? "https://auth.openai.com";
 /** The sign-in service knows the program by this client: it is the one it lets in by the browser. */
@@ -103,7 +108,7 @@ export async function tokens(form: Record<string, string>, before?: Credentials)
       signal: AbortSignal.timeout(WAIT_MS),
     });
   } catch (error) {
-    throw new Plain(`ChatGPT's sign-in service cannot be reached: ${unreached(error)}`);
+    throw new Passing(`ChatGPT's sign-in service cannot be reached: ${unreached(error)}`);
   }
   const body = record(await response.json().catch(() => null));
   if (!response.ok) {
@@ -116,7 +121,7 @@ export async function tokens(form: Record<string, string>, before?: Credentials)
       throw new Plain(`${why}.`, { cause: "refused" });
     }
     const said = why === "" ? "" : `: ${why}`;
-    throw new Plain(`ChatGPT's sign-in service fails (${response.status})${said}. Try again in a while.`);
+    throw new Passing(`ChatGPT's sign-in service fails (${response.status})${said}. Try again in a while.`);
   }
   const access = text(body.access_token);
   const idToken = text(body.id_token) || (before?.idToken ?? "");
@@ -248,7 +253,7 @@ async function hold(): Promise<() => void> {
     if (leftOver()) {
       rmSync(RENEWING, { force: true });
     } else if (Date.now() > deadline) {
-      throw new Plain("Another request is renewing the ChatGPT sign-in and does not finish: try again.");
+      throw new Passing("Another request is renewing the ChatGPT sign-in and does not finish: try again.");
     } else {
       await Bun.sleep(50);
     }

@@ -6,7 +6,8 @@
 import { realpathSync, statSync } from "node:fs";
 import { resolve } from "node:path";
 import type { ToolCall, ToolResult, ToolSchema, Tools } from "../types.ts";
-import { edit, list, read, search, write } from "./files.ts";
+import { edit } from "./edit.ts";
+import { list, read, search, write } from "./files.ts";
 import { look } from "./look.ts";
 import { shellOn } from "./shell.ts";
 import type { Shell } from "./shell.ts";
@@ -44,6 +45,8 @@ export function createTools(options: {
   draftConnector?: string;
   /** A private repository review has only the built-in file readers, even if others share its process. */
   review?: { available(): boolean; read(path: string): void };
+  /** How many bytes of a result the agent's model has room for now. Without it, for all of any. */
+  room?: () => number;
 }): Tools {
   // A folder that is gone fails the run with what to do, not with the system's own words.
   if (statSync(options.root, { throwIfNoEntry: false })?.isDirectory() !== true) {
@@ -72,9 +75,12 @@ export function createTools(options: {
     // Everything about a tool but the function that does its work.
     specs: () => all().map(({ run: _work, assignment: _selection, ...spec }) => spec),
     async execute(call: ToolCall, signal: AbortSignal): Promise<ToolResult> {
-      const fail = (output: string): ToolResult => {
-        return { callId: call.id, output: clip(output), isError: true };
+      const told = (given: string, isError: boolean): ToolResult => {
+        const output = clip(given);
+        const whole = options.room === undefined || Buffer.byteLength(output) <= options.room();
+        return { callId: call.id, output, isError, whole };
       };
+      const fail = (output: string): ToolResult => told(output, true);
       if (options.review && !options.review.available()) {
         return fail("The repository approved for this review is no longer available.");
       }
@@ -108,7 +114,7 @@ export function createTools(options: {
         if (tool === read && output.trim() !== "") {
           options.review?.read((call.input as { path: string }).path);
         }
-        return { callId: call.id, output: clip(output), isError: false, ...pictures };
+        return { ...told(output, false), ...pictures };
       } catch (error) {
         return fail(error instanceof Error ? error.message : String(error));
       }

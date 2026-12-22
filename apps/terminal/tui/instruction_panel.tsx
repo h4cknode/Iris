@@ -1,4 +1,5 @@
-/** The rules of an agent as a table, one per row, with its workspace AGENTS.md after them. */
+/** The rules of an agent as a table, one per row, with the conventions of its workspace after them. */
+import { basename } from "node:path";
 import { Box, Text, useWindowSize } from "ink";
 import { type ReactElement, useEffect, useState } from "react";
 import type { Iris } from "../../../src/runtime/iris.ts";
@@ -150,8 +151,10 @@ export function InstructionPanel({ iris, agent, close }: Props): ReactElement {
   }
 
   const number = String(Math.max(1, rules.length)).length + 2;
-  const opened = detail !== null && isLocal(detail) ? "Workspace AGENTS.md" : `Rule ${(detail ?? 0) + 1}`;
-  const file = detail !== null && isLocal(detail) ? agent.workspace : iris.memory.rulesFile(agent);
+  const conventions = basename(iris.memory.conventionsFile(agent));
+  const ofWorkspace = detail !== null && isLocal(detail);
+  const opened = ofWorkspace ? "Workspace " + conventions : `Rule ${(detail ?? 0) + 1}`;
+  const file = ofWorkspace ? agent.workspace : iris.memory.rulesFile(agent);
   const counted = `${rules.length} ${rules.length === 1 ? "rule" : "rules"}`;
   return <Box flexDirection="column" marginTop={1}>
     <Heading title={detail === null ? "Instructions" : opened} aside={" · " + agent.name}
@@ -170,7 +173,7 @@ export function InstructionPanel({ iris, agent, close }: Props): ReactElement {
       {local && visible.end > rules.length && <Lane at={at === rules.length}>
         <Box width={number} flexShrink={0}><Text dimColor>·</Text></Box>
         <Text wrap="truncate-end">
-          <Text dimColor>AGENTS.md · </Text>{local.split("\n").find(l => l.trim())?.trim()}
+          <Text dimColor>{conventions} · </Text>{local.split("\n").find(l => l.trim())?.trim()}
         </Text>
       </Lane>}
       {count === 0 && <Box paddingLeft={EDGE}><Text>No rules. Press n to add one.</Text></Box>}

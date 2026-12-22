@@ -264,12 +264,17 @@ program with each request (`settings`), and a program keeps to what its service 
 
 | Command | What do you do? |
 |---|---|
-| `run model` | receives the request and prints the answer: to pieces as it arrives, then whole. A line `{"text": …}` is a piece of what it says, a line `{"thinking": …}` a piece of what it thinks first |
+| `run model` | receives the request and prints the answer: to pieces as it arrives, then whole. A line `{"text": …}` is a piece of what it says, a line `{"thinking": …}` a piece of what it thinks first, a line `{"wait": …}` the seconds its service asked to be left alone |
 | `run catalog` | refreshes the provider’s model listings in its home for the selector and the keeper |
 | `run login` | does access the person: says what to show, what page to open, what to ask |
 
 - **The core does not know any providers.** Loop, context and compaction ask for an
   answer, and do not know who.
+- **A program never waits or tries again by itself.** It says by its exit code whether asking
+  again may help, and Iris does the rest, the same way for all. It exits with 75 when its
+  service gave nothing of a reply and may in a while: it is down, busy, at a limit or out of
+  reach. With 74 when a reply broke off after it had begun. With any other code when the same
+  request would fail again. The last line of its error output says why, to the person.
 - **A provider says whether its models take pictures** (`"sees": true`). Its program then
   finds, in a tool's result, the files to show (`pictures`: a path and a type), and sends them
   in its service's own form. One that does not say so is never handed a picture.
@@ -325,7 +330,7 @@ the previous list available. Search matches the display name and ID. **Tab** tog
 Free listings require zero prices and either a free route or text as their sole output. Inference for these
 listings also sends a zero ceiling for input, output and per-request routing prices.
 When OpenRouter reports a shared-pool limit, the error identifies the selected model and upstream
-provider. A 429 with an explicit wait of up to ten seconds gets one retry within the same call.
+provider.
 
 Iris uses Chat Completions for inference. Tool-capable models receive Iris’s tool schemas.
 Text-only models can continue a conversation with prior tool activity rendered as text.
@@ -347,7 +352,8 @@ Ollama, vLLM, NIM, llama.cpp, LM Studio.
 - **Offers a single model, `local/model`** : which settings say. Changes model on the
   server and setting, and agents using it remain as they are.
 - **Its greatness you say.** Iris sums up a conversation before we get there: a local
-  model often reads much less than one on the net.
+  model often reads much less than one on the net. A long result it has no room for is shown
+  in part, with a tool to read the rest.
 - **Writes while thinking** when the server sends the response to pieces. A call to a
   tool comes to pieces, too, and is recomposed.
 - **Shows what it thinks** when the model thinks before it answers. The full screen shows

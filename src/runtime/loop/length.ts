@@ -10,14 +10,17 @@ import type { Event, Model, ModelReply, Turn } from "../types.ts";
  */
 export const CONTEXT = { least: 20_000, usual: 100_000, most: 1_000_000 } as const;
 
-// A conversation is summed up before it fills this share of what the model can read at once: the
-// request that asks for the summary still has to fit.
+// A conversation is summed up before it fills this share of what the model can read at once: its
+// reply, what the tools give back and the request that asks for the summary still have to fit.
 const SHARE_OF_WINDOW = 0.8;
+// They take about as much with any model: a small one leaves them this many tokens, or half of all.
+const LEFT = 8_000;
 
 /** The bounds of an agent's context with this model: never more than the model can take in. */
 export function contextFor(model: Pick<Model, "window">): { least: number; most: number } {
-  const room = Math.floor((model.window ?? Number.POSITIVE_INFINITY) * SHARE_OF_WINDOW);
-  const most = Math.min(CONTEXT.most, room);
+  const window = model.window ?? Number.POSITIVE_INFINITY;
+  const room = Math.max(window / 2, Math.min(window * SHARE_OF_WINDOW, window - LEFT));
+  const most = Math.min(CONTEXT.most, Math.floor(room));
   return { least: Math.min(CONTEXT.least, most), most };
 }
 

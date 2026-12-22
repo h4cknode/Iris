@@ -1,6 +1,6 @@
 import type { ModelReply, ModelRequest, ToolCall } from "../../src/runtime/types.ts";
 import { refresh, selected } from "./catalog.ts";
-import { type ErrorBody, providerError, request } from "./http.ts";
+import { BROKE_OFF, type ErrorBody, Passing, providerError, request } from "./http.ts";
 
 type Asked = Pick<ModelRequest, "system" | "tools" | "turns"> & { model: string };
 type Call = { id: string; function: { name: string; arguments: string } };
@@ -67,12 +67,15 @@ async function reply(asked: Asked): Promise<ModelReply> {
       max_price: model.free ? { prompt: 0, completion: 0, request: 0 } : undefined,
     },
   });
-  const result = await response.json() as Answer;
+  const result = await response.json().catch((error: Error) => {
+    throw new Passing(`OpenRouter's answer broke off: ${error.message}`, BROKE_OFF);
+  }) as Answer;
   const choice = result.choices?.[0];
   const message = choice?.message;
   if (result.error) throw providerError(result.error.code ?? response.status, result.error, asked.model);
   if (!message || !choice?.finish_reason || choice.finish_reason === "error") {
-    throw new Error(`OpenRouter returned no completed answer (${choice?.finish_reason ?? "empty"}).`);
+    const why = `OpenRouter returned no completed answer (${choice?.finish_reason ?? "empty"}).`;
+    throw new Passing(why, BROKE_OFF);
   }
   const text = message.content ?? message.refusal ?? "";
   let calls: ToolCall[] = [];
@@ -105,5 +108,7 @@ try {
   } else throw new Error("Expected catalog or model.");
 } catch (error) {
   console.error(error instanceof Error ? error.message : "OpenRouter request failed.");
-  process.exitCode = 1;
+  const passing = error instanceof Passing ? error : null;
+  if (passing !== null && passing.wait > 0) console.log(JSON.stringify({ wait: passing.wait }));
+  process.exitCode = passing?.exit ?? 1;
 }

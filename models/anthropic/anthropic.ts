@@ -9,7 +9,7 @@
  *
  * Three things here are easy to get wrong:
  * - a reply is handed back exactly as it came, because the model's reasoning is only valid in the
- *   conversation that produced it;
+ *   conversation that produced it, down to its tools and its system text (`LOOSE`);
  * - tool inputs stream as they are written, so the server no longer checks them: a reply cut short
  *   must never have its tools run (the loop and the tools block take care of that);
  * - a declined request falls back to another model on the server, and what the declined model had
@@ -25,7 +25,18 @@ const MAX_TOKENS = 64_000;
 const EFFORT = "medium";
 const EFFORTS = ["low", "medium", "high", "xhigh", "max"] as const;
 const FALLBACK_BETA = "server-side-fallback-2026-07-01";
-const INPUT_RETRIES = 2;
+// The person gave the agent a tool, or edited its identity: the reasoning so far followed something
+// else, and the service refuses the whole conversation with these words, now and for good.
+const BOUND = /The block is bound to a different conversation/;
+// Sent so, it leaves that reasoning out and answers.
+const LOOSE_BETA = "thinking-binding-controls-2026-08-01";
+const LOOSE = { type: "adaptive", block_binding: { prefix_mismatch_behavior: "drop_block" } } as const;
+// What a model or a service says that does not know of it. Then it does not ask for it either.
+const UNKNOWN = /adaptive thinking is not supported|Extra inputs are not permitted/;
+// How the program ends when its service gave nothing of a reply and may in a while, or broke it off
+// after it had begun. Iris asks again after either: the program never waits by itself.
+const NOT_NOW = 75;
+const BROKE_OFF = 74;
 
 /** What `run model` is given. `settings` are the home's own, and each may be missing. */
 type Asked = {
@@ -40,6 +51,12 @@ type MessageParam = Anthropic.Beta.BetaMessageParam;
 type TextBlockParam = Anthropic.Beta.BetaTextBlockParam;
 type ImageBlockParam = Anthropic.Beta.BetaImageBlockParam;
 type Media = Anthropic.Beta.BetaBase64ImageSource["media_type"];
+// What the log keeps of a reply for this program: its blocks as they came, and whether they were
+// asked for as `LOOSE`. What follows them in the conversation then is too.
+type Native = { provider: string; data: unknown; loose?: boolean };
+
+// How far the request had come: the service had answered, and its reply had begun.
+let came: "nothing" | "answer" | "reply" = "nothing";
 
 function say(line: unknown): void {
   process.stdout.write(`${JSON.stringify(line)}\n`);
@@ -52,12 +69,15 @@ async function model(): Promise<void> {
   const given = asked.settings?.effort;
   const effort = EFFORTS.find((each) => each === given) ?? EFFORT;
   const most = asked.settings?.maxTokens;
-  const client = new Anthropic();
-  for (let attempt = 0; ; attempt++) {
+  const client = new Anthropic({ maxRetries: 0 });
+  const last = asked.turns.findLast((turn) => turn.role === "assistant")?.native as Native | undefined;
+  let loose = last?.provider === PROVIDER && last.loose === true;
+  for (let first = true; ; first = false) {
     const stream = client.beta.messages.stream({
       model: asked.model,
       max_tokens: typeof most === "number" && most > 0 ? most : MAX_TOKENS,
-      betas: [FALLBACK_BETA],
+      betas: [FALLBACK_BETA, ...(loose ? [LOOSE_BETA] : [])],
+      ...(loose && { thinking: LOOSE }),
       // A request the model declines is answered by another model, chosen by the server.
       fallbacks: "default",
       output_config: { effort },
@@ -67,22 +87,36 @@ async function model(): Promise<void> {
       tools: asked.tools.map(toolOf),
       messages: messagesOf(asked.turns),
     });
-    let written = false;
-    stream.on("text", (text) => {
-      written = true;
-      say({ text });
-    });
+    stream.once("connect", () => came = "answer");
+    stream.once("streamEvent", () => came = "reply");
+    stream.on("text", (text) => say({ text }));
     try {
-      say({ reply: replyOf(await stream.finalMessage()) });
+      say({ reply: replyOf(await stream.finalMessage(), loose) });
       return;
     } catch (error) {
-      // A tool input that is not JSON at all rejects here. Only that is asked again, and only
-      // while nothing was shown: an API error (the key, a limit) goes to the person as it is.
-      if (error instanceof Anthropic.APIError || attempt >= INPUT_RETRIES || written) {
+      if (!first || !(loose ? UNKNOWN : BOUND).test(String(error))) {
         throw error;
       }
+      loose = !loose;
     }
   }
+}
+
+// The exit code of a failure: whether asking again may help, and what it would cost.
+function codeOf(error: unknown): number {
+  if (!(error instanceof Anthropic.AnthropicError)) return 1;
+  // A tool input that is not JSON at all ends here too: only a reply asked for anew can mend it.
+  if (came === "reply") return BROKE_OFF;
+  if (error instanceof Anthropic.APIConnectionError) return NOT_NOW;
+  const { status, type, headers } = error as Partial<InstanceType<typeof Anthropic.APIError>>;
+  if (status === undefined) {
+    // An answer that was an error in place of a reply, or was cut before one. No answer: no key.
+    const passes = !type || /overloaded|api_error|timeout|rate_limit/.test(type);
+    return came === "answer" && passes ? NOT_NOW : 1;
+  }
+  if (status === 429) return NOT_NOW;
+  if (headers?.get("x-should-retry") === "false") return 1;
+  return status === 408 || status === 409 || status >= 500 ? NOT_NOW : 1;
 }
 
 function toolOf(spec: ToolSpec): Anthropic.Beta.BetaTool {
@@ -145,16 +179,17 @@ function assistantContent(turn: Extract<Turn, { role: "assistant" }>): BlockPara
   return blocks;
 }
 
-function replyOf(message: Message): ModelReply {
+function replyOf(message: Message, loose: boolean): ModelReply {
   const content = echoable(message.content);
   const calls = content.flatMap((block) =>
     block.type === "tool_use" ? [{ id: block.id, name: block.name, input: block.input }] : [],
   );
+  const native: Native = { provider: PROVIDER, data: content, ...(loose && { loose }) };
   const reply: ModelReply = {
     text: content.flatMap((block) => (block.type === "text" ? [block.text] : [])).join(""),
     calls,
     stop: stopOf(message.stop_reason, calls.length),
-    native: { provider: PROVIDER, data: content },
+    native,
     model: message.model,
     usage: {
       input: message.usage.input_tokens,
@@ -198,8 +233,11 @@ try {
   // Flushed before leaving: a reply is one long line, and Iris reads it whole.
   process.stdout.write("", () => process.exit(0));
 } catch (error) {
-  const said = error instanceof Error ? error.message : String(error);
+  const api = error instanceof Anthropic.APIError ? error : null;
+  const plain = error instanceof Error ? error.message : String(error);
+  const said = api?.apiMessage ? `${api.status ?? api.type}: ${api.apiMessage}` : plain;
   const key = "Give it your key first: iris set anthropic ANTHROPIC_API_KEY";
   console.error(/api[_ -]?key|authToken|authentication/i.test(said) ? `${said} ${key}` : said);
-  process.exit(1);
+  const wait = Number(api?.headers?.get("retry-after")) || 0;
+  process.stdout.write(wait > 0 ? `${JSON.stringify({ wait })}\n` : "", () => process.exit(codeOf(error)));
 }

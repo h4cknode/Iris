@@ -3,6 +3,6 @@
  * nothing else; the channel talks to the inbox and the outbox, and asks for the agent to be woken.
  */
 export { createOutside } from "./outside.ts";
-export { plain } from "./plain.ts";
+export { failureWords, plain } from "./plain.ts";
 export { createTerminal } from "./terminal.ts";
 export type { Shown, Terminal, TerminalParts } from "./contract.ts";

@@ -1,4 +1,5 @@
 /** Native Iris settings by scope. Each value opens the same editor used by the chat commands. */
+import { basename } from "node:path";
 import { Box, Text } from "ink";
 import { type ReactElement, useState } from "react";
 import type { Iris } from "../../../src/runtime/iris.ts";
@@ -30,6 +31,7 @@ export function AgentSettings({ iris, agent, sessionId, openSession, close }: Pr
   const [message, setMessage] = useState("");
   const fresh = iris.agent(agent.id);
   const folder = (fresh ?? agent).workspace;
+  const conventions = iris.memory.conventionsFile(fresh ?? agent);
   const controls: Controls = {
     iris, agent: fresh ?? agent, sessionId,
     say: items => setMessage(items.flatMap(item => item.kind === "note" ? [item.text] : []).join("\n")),
@@ -46,7 +48,9 @@ export function AgentSettings({ iris, agent, sessionId, openSession, close }: Pr
     }
   }
   function edit(scope: FileScope): void {
-    const original = scope === "identity" ? iris.memory.identity(agent) : iris.memory.instructionFile(agent, scope);
+    const { memory } = iris;
+    const now = fresh ?? agent;
+    const original = scope === "identity" ? memory.identity(now) : memory.instructionFile(now, scope);
     setEditor({ scope, original });
   }
   function openTools(): void {
@@ -72,13 +76,13 @@ export function AgentSettings({ iris, agent, sessionId, openSession, close }: Pr
     const files = {
       identity: { name: "identity.md", title: "Identity · " + agent.name },
       rules: { name: "rules.md", title: "Rules · " + agent.name },
-      workspace: { name: "AGENTS.md", title: "Workspace · " + agent.workspace },
+      workspace: { name: basename(conventions), title: "Workspace · " + folder },
       system: { name: "system.md", title: "System prompt · " + agent.name },
     };
     const { name, title } = files[scope];
     return <MarkdownEditor title={title} file={name} original={original} save={text => {
       if (scope === "identity") iris.memory.saveIdentity(agent, original, text);
-      else iris.memory.saveInstructionFile(agent, scope, original, text);
+      else iris.memory.saveInstructionFile(fresh ?? agent, scope, original, text);
     }} close={saved => { setEditor(null); if (saved) setMessage(`Saved ${name}. Applies from the next run.`); }} />;
   }
   if (panel === "models") return <ModelPicker iris={iris} agent={agent} close={message => {
@@ -101,7 +105,7 @@ export function AgentSettings({ iris, agent, sessionId, openSession, close }: Pr
     { label: "Identity", detail: agent.name + " · identity.md", open: () => edit("identity") },
     { label: "Rules", detail: agent.name + " · rules.md", open: () => edit("rules") },
     { label: "System prompt", detail: agent.name + " · system.md", open: () => edit("system") },
-    { label: "Workspace rules", detail: folder + "/AGENTS.md", open: () => edit("workspace") },
+    { label: "Workspace rules", detail: conventions, open: () => edit("workspace") },
     { label: "Timers", detail: "Schedules and monitors", open: () => setPanel("timers") },
     { label: "Tool catalog", detail: "Access, calls and personal tools", open: () => setPanel("tools") },
   ];

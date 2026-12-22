@@ -132,7 +132,10 @@ for laying out diagrams in terminal cells.
 - A built-in tool keeps its result under `MAX_OUTPUT` by itself and says how to go on:
   the offset to read from, a narrower search, the file in `.iris-output/` that keeps a
   long command output whole. The clip in `src/runtime/tools/index.ts` is the last guard, for
-  tools that do not. Nothing a tool hands back is cut where the model cannot tell.
+  tools that do not. Nothing a tool hands back is cut where the model cannot tell. The model is
+  shown it whole while there is room for it in what that model reads at once (`roomIn` in
+  `result-preview.ts`), and what the model has read never changes later in the conversation: a
+  service may refuse a conversation whose earlier part is not what its model reasoned on.
 - A tool that is the agent speaking to its person declares `says`, and the loop
   records what it says. No tool writes an outgoing event itself: only a run
   that still holds its agent can speak.
@@ -243,9 +246,9 @@ for laying out diagrams in terminal cells.
 - What the person tells an agent is that agent's alone: its identity (`memory/identity.md`), its
   rules (`rules.md`) and its system text (`system.md`), in `$IRIS_HOME/agents/<name>/`. No file
   of the home is told to every agent, and a new agent starts with no rules. Project conventions
-  are in `AGENTS.md` at the root the run works in. The loop records the scoped snapshot of rules
-  and conventions when it changes and restores it after compaction. Workspace text cannot
-  authorize mail or change the profile.
+  are in `AGENTS.md` at the root the run works in, or in `CLAUDE.md` where there is no other. The
+  loop records the scoped snapshot of rules and conventions when it changes and restores it after
+  compaction. Workspace text cannot authorize mail or change the profile.
 - The system text is a template in `src/runtime/context/system.ts`. An agent's `system.md` is
   written only by its person (`src/runtime/memory/system_file.ts`): it is then all the agent is
   told as system text, and Iris never writes over it. An agent with no such file follows the
@@ -264,7 +267,9 @@ for laying out diagrams in terminal cells.
   `$IRIS_HOME/models/`. No interface and no block names one: the model an agent with none works with is
   named by the home, or by `models/default.json`. What the home asks of every model (`effort`, `maxTokens`)
   goes to its program with the request. A provider's program keeps its
-  own credentials in its folder; nothing of them passes through the core. An
+  own credentials in its folder; nothing of them passes through the core. It never waits or tries
+  again by itself: its exit code says whether asking again may help, and how often is decided
+  once for all of them, in `src/runtime/extensions/service.ts`. An
   agent works with the model its person gave it, and a model that is not there
   fails the run with what to do, instead of the agent not waking. A provider declaring
   `catalog: true` implements `run catalog` and atomically replaces `models.json` in
@@ -354,7 +359,8 @@ for laying out diagrams in terminal cells.
 
 1. **The log is the only truth.** Nothing important lives in process memory.
    The process can be killed at any moment and the next wake continues. Keep
-   total claims for replay protection. An orderly shutdown preserves the event's retry budget.
+   total claims for replay protection. An orderly shutdown preserves the event's retry budget,
+   and so does a model that cannot answer now (`src/runtime/inbox/again.ts`).
 2. **One run at a time per agent.** Events that arrive meanwhile wait in the
    inbox, and the run in flight is not shown them. Each run records what woke
    it: an event joins the conversation where a run first took it up.

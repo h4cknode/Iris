@@ -7,14 +7,15 @@
  * Over 300 lines: what is shown live and what is rebuilt from the log must be laid out alike,
  * so both are kept in this one file.
  */
-import type { Agent, AgentLetter, Event, ModelReply, Question, Summary, ToolResult } from "../../../src/runtime/types.ts";
+import type { Agent, AgentLetter, Event, Failed, ModelReply } from "../../../src/runtime/types.ts";
+import type { Question, Summary, ToolResult } from "../../../src/runtime/types.ts";
+import { failureWords } from "../../../src/runtime/iris.ts";
 import type { Shown } from "../../../src/runtime/iris.ts";
 import { fenceAfter, isTableRow, laidOut } from "./markdown.ts";
 import { clip, counted, shortPath, tilde } from "./status.ts";
 import { terminalText } from "./tool_activity.ts";
 import { toolLine } from "./tool_line.ts";
 
-const RETRY = "What you sent is kept. Press Enter to try again.";
 // The most rows of a table kept back while it is typed.
 const TABLE_ROWS = 20;
 
@@ -130,8 +131,12 @@ export function shown(transcript: Transcript, piece: Shown): Transcript {
     case "arrived":
       // A line that comes in while the screen watches was typed somewhere else.
       return added(finished(transcript), [arrived(piece.type, piece.text, "another terminal")]);
+    case "again":
+      // Said where part of the reply is on the screen: it begins anew below. Otherwise the line
+      // under the conversation says it, for as long as it lasts.
+      return added(finished(transcript), piece.broke ? [brokeOff(piece.reason)] : []);
     case "failed":
-      return added(finished(transcript), [failure(piece.reason)]);
+      return added(finished(transcript), [failure(piece.reason, piece.again)]);
   }
 }
 
@@ -243,7 +248,8 @@ function itemsOfEvent(event: Event, aside: boolean): Item[] {
     return [unsummed((event.payload as { error?: string } | null)?.error ?? "no reason was recorded")];
   }
   if (event.type === "failed") {
-    return [failure((event.payload as { error?: string } | null)?.error ?? "no reason was recorded")];
+    const failed = event.payload as Partial<Failed> | null;
+    return failed?.told ? [] : [failure(failed?.error ?? "no reason was recorded", failed?.again)];
   }
   if (event.type === "tool_result") {
     const result = event.payload as ToolResult;
@@ -289,8 +295,12 @@ function unsummed(reason: string): Item {
   return note(`this conversation is long, and could not be summed up: ${reason}`, "quiet");
 }
 
-function failure(reason: string): Item {
-  return note(`The run failed: ${reason}\n${RETRY}`, "failed");
+function brokeOff(reason: string): Item {
+  return note(`that reply broke off, and is asked for again: ${reason}`, "quiet");
+}
+
+function failure(reason: string, again?: string): Item {
+  return note(failureWords(reason, again).join("\n"), "failed");
 }
 
 // A question that this conversation answers, or one asked in another, noted as what it is.

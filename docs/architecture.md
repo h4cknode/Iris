@@ -152,8 +152,14 @@ The event log is the only persistent store. The inbox holds its incoming pending
 - An agent performs one run at a time. Anything that arrives in the meantime waits its turn.
 - Every step is written right away. If the process dies in half, the next awakening
   closes that run as interrupted and resumes the same work.
-- After a mistake the hearth retry after a minute. The event is set aside at the third
+- After a mistake the hearth tries again after a minute. The event is set aside at the third
   failure. A clean shutdown keeps the work and the remaining retry attempts.
+- **A model that cannot answer now is no mistake of the work.** Its service is down or at its
+  limit, or the network is gone: the work is kept and spends none of its tries. The agent rests
+  as long as the trouble has lasted, from a minute to a quarter of an hour, or as long as the
+  service asked. Then it goes on from the last step it recorded, with nobody there. You are
+  told once, with the time of the next try, and a message of yours brings it forward. Work that
+  meets nothing else for a day fails like any other, so that what waits behind it goes on.
 - A run stopped by a person closes as stopped, and is not retried.
 - Deleting a conversation or an agent is the only case where the log loses rows: asks a
   person, and is refused while the agent works.
@@ -224,6 +230,13 @@ result, and then so as long as it is finished.
 - What a model writes is kept on its run as it comes, for whoever watches from any process, until
   the reply is recorded. What it thinks first is kept the same way when its provider shows it,
   and is never recorded: it is no part of the reply, and is not sent back to the model.
+- When the model's service does not answer, or a reply breaks off, the same request is made
+  again after a short rest, for about half a minute, and a step `again` says why. After that
+  the run ends and its work goes back to the inbox.
+- What a tool returned is shown to the model whole. Where a model that reads little at once has
+  no room for a long result, it is shown the beginning and the end, with a tool that reads the
+  rest in pages that fit. Which of the two is settled as the result is recorded: nothing the
+  model has read changes under it until the conversation is summed up.
 - Before each call the context reconstructs from the event log what the model sees. The
   tool usage instructions follow the same list that the loop passes to the model, even
   in private assignments and read-only revisions.
@@ -249,8 +262,9 @@ result, and then so as long as it is finished.
 - The tools are six: `read`, `list`, `search`, `write`, `edit`, `shell`. With `ask` and
   `build` the tools on the files remain in the workspace. Commands start from the workspace.
 - A result is under 30,000 characters by itself. `read` reads a file of each size to
-  pieces and `search` shows the line section around what it finds: they stop before the
-  limit and say where to continue.
+  pieces, as many lines at a time as fit, and `search` shows the line section around what it
+  finds: they stop before the limit and say where to continue. A search passes over `.git`,
+  `node_modules` and `.iris-output`, unless its path names one.
 - The long output of a command remains entire in `.iris-output/`, in the workspace: the
   model sees the beginning, end and file name, which reads with `read`.
 - `look` shows the model a picture of the workspace: a PNG, JPEG, GIF or WebP file. The log
@@ -260,8 +274,9 @@ result, and then so as long as it is finished.
 - A command has a maximum time: two minutes, ten if the agent asks. Stop, stop what he
   started. What he leaves in the background doesn't hold the call: it ends when he
   finishes his shell.
-- `edit` also changes multiple rows of a file with the head of Windows, and leaves them
-  so.
+- `edit` replaces one passage, that must stand in the file once. How its lines end, the
+  Windows way or not, and the spaces at their ends do not stand in its way. When the file has
+  no such passage nothing changes, and the model is shown the nearest one word for word.
 - A line that arrives while the agent works does not fit in half: the agent hears it
   after the answer that was in progress.
 - Iris's credentials are not passed to the controls.
@@ -359,7 +374,7 @@ operating instructions. An empty file restores the mission in the prompt.
 | Its system text | `agents/<name>/system.md` | the person, from CLI, TUI, app or editor; without one, the text Iris comes with | as the system prompt of each run |
 | Your identity | `identity.md` | the person, from CLI, TUI or editor | at the beginning of the system prompt of each run |
 | Its rules | `agents/<name>/rules.md` | the person, from CLI, TUI, app or editor | in the first round and when they change |
-| The conventions of the project | `<workspace>/AGENTS.md` | who cares for workspace | to the agents working in that folder, in the first round and when they change |
+| The conventions of the project | `<workspace>/AGENTS.md`, or `CLAUDE.md` where there is no other | who cares for workspace | to the agents working in that folder, in the first round and when they change |
 | Who is the person: preferences, style | `person.md` | the agent | always; a budget of 3,000 characters |
 | Work: the few facts needed every time | `notes.md` | the agent | always; a budget of 3,000 characters |
 | Everything else it chose to keep | `topics/`, a file each | the agent, and the person by hand | the names always; a topic when the agent reads or searches it |
@@ -402,7 +417,8 @@ operating instructions. An empty file restores the mission in the prompt.
 Every agent has its own rules and its own system text, beside its memory in
 `~/.iris/agents/<name>/`. No agent reads another's, and no file of the home is told to all:
 a new agent has no rules until its person writes one. The conventions are
-read only by `AGENTS.md` at the root of the actual workspace. The file is optional. Iris
+read from one file at the root of the actual workspace: `AGENTS.md`, or `CLAUDE.md` in a
+project that has only that one. An empty `AGENTS.md` keeps the other out. Iris
 records the two sources together in a `instructions` step, distinct from memory. It
 updates it to the next run if a file changes or is removed and proposes it again after a
 summary. The model sees the origin of each text. The request of the person and the

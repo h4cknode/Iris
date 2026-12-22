@@ -101,6 +101,9 @@ bun run iris observer
 **Lens** follows one run. Click the dial to inspect each tool call and its result.
 **Board** shows activity across agents, including failures and questions waiting for you.
 
+When a model's service is down or at its limit, the agent keeps its work and goes on by itself once
+the service answers again. The conversation says when it tries next.
+
 Each agent has a configured workspace, assigned tools and permission profile. The event log stays on
 your machine. A remote provider receives the context Iris sends, including tool results.
 Approved shell commands run with your account's permissions. See [known limitations](docs/limitations.md).

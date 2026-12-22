@@ -16,6 +16,10 @@
  * conversation up before that is reached. The program keeps nothing between requests.
  *
  * Every failure ends in one line on standard error that says what to do, and never holds the key.
+ * The exit code says whether asking again may help. That is Iris's to do: the program never waits.
+ *
+ * It passes 300 lines because it imports nothing, not even a type: it can be copied whole to start
+ * a program of one's own.
  */
 
 /** A request to run one tool. */
@@ -58,8 +62,16 @@ type Counted = {
   prompt_tokens_details?: { cached_tokens?: number };
 };
 
-/** A failure that is already words for the person: said as it is. */
-class Plain extends Error {}
+/** A failure that is already words for the person: said as it is, with the exit code it ends in. */
+class Plain extends Error {
+  constructor(message: string, readonly code = 1) { super(message); }
+}
+
+// A server that is not up, or is busy, may answer in a while. A reply that broke off can be asked
+// for again. An error of the server's own is neither here: a request can be what makes it fail.
+const NOT_NOW = 75;
+const BROKE_OFF = 74;
+const BUSY = [408, 429, 503];
 
 const URL_ = (process.env.LOCAL_URL ?? "").trim().replace(/\/+$/, "");
 const MODEL = (process.env.LOCAL_MODEL ?? "").trim();
@@ -91,13 +103,16 @@ async function model(): Promise<void> {
     (error: unknown) => {
       const why = error instanceof Error ? error.message : String(error);
       const ask = "Is it up, and is LOCAL_URL right?";
-      throw new Plain(`The model server at ${URL_} cannot be reached: ${why}. ${ask}`);
+      throw new Plain(`The model server at ${URL_} cannot be reached: ${why}. ${ask}`, NOT_NOW);
     },
   );
   if (!response.ok) {
-    throw new Plain(await refusal(response));
+    throw new Plain(await refusal(response), BUSY.includes(response.status) ? NOT_NOW : 1);
   }
-  emit({ reply: await read(response) });
+  const reply = await read(response).catch((error: Error) => {
+    throw new Plain(`The model server broke its reply off: ${error.message}`, BROKE_OFF);
+  });
+  emit({ reply });
 }
 
 // The conversation as the chat completions format has it.
@@ -293,5 +308,6 @@ function finish(): void {
 function fail(error: unknown): void {
   const said = error instanceof Error ? error.message : String(error);
   const why = error instanceof Plain ? said : `The local model extension failed: ${said}`;
-  process.stderr.write(`${why.replace(/\s+/g, " ").trim()}\n`, () => process.exit(1));
+  const code = error instanceof Plain ? error.code : 1;
+  process.stderr.write(`${why.replace(/\s+/g, " ").trim()}\n`, () => process.exit(code));
 }

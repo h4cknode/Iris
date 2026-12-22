@@ -4,21 +4,76 @@
  * for what it says, `thinking` for what it thinks first, if it shows that), and then whole.
  * `run login` signs the person in: it prints what to show and what to ask, a JSON line each, and
  * reads the answers. What the program is given to sign in with stays with it.
+ *
+ * A program that fails says by its exit code whether asking again may help. How often, and after how
+ * long, is decided here, once for the program of every model: none of them waits by itself.
  */
 import { createInterface } from "node:readline";
-import type { ModelReply, ModelRequest, Talk } from "../types.ts";
+import type { ModelReply, ModelRequest, Passing, Talk } from "../types.ts";
 import type { Extension } from "./folder.ts";
+import { pause } from "./polling.ts";
 import { end, start } from "./program.ts";
 
 /** What the home asks of a model with each request. A program keeps to what its service has. */
 export type Asked = { effort?: string; maxTokens?: number };
 
+/** The program exits with this when its service gave nothing of a reply, and may in a while. */
+export const NOT_NOW = 75;
+/** And with this when the reply broke off after it had begun. */
+export const BROKE_OFF = 74;
+// The most seconds a service is left alone because it asked: a week, as long as a plan's limit lasts.
+const LONGEST_WAIT = 7 * 24 * 60 * 60;
+
+/** How long to rest before each new try of one reply, by the exit code of the one that failed. */
+export type Rests = { [NOT_NOW]: readonly number[]; [BROKE_OFF]: readonly number[] };
+
+// A service that would not answer has charged nothing: it is asked for half a minute, and then left
+// to a later run. A reply that broke off may have been paid for: it is asked for twice more at most.
+const RESTS: Rests = { [NOT_NOW]: [1_000, 3_000, 8_000, 20_000], [BROKE_OFF]: [1_000, 3_000] };
+
+// A program that failed. `wait` is how many seconds its service asked to be left alone, and `later`
+// the same, there only when the failure passes by itself: the work is then kept for a later run.
+class Failure extends Error implements Partial<Passing> {
+  readonly later?: number;
+  constructor(message: string, readonly code: number | null, readonly wait: number) {
+    super(message);
+    if (code === NOT_NOW) this.later = wait;
+  }
+}
+
 /**
- * Ask an extension's program for one reply of the model it calls `model`. Each piece of text it
- * prints is passed on as it comes, for whoever watches; its last line is the reply. Rejects with
- * what the program said last when it fails, or when its reply cannot be read.
+ * Ask an extension's program for one reply of the model it calls `model`, and again after a short
+ * rest when its failure is one that may pass. Rejects with what the program said last.
  */
-export function answer(
+export async function answer(
+  extension: Extension, model: string, request: ModelRequest, settings?: Asked, rests = RESTS,
+): Promise<ModelReply> {
+  const tried = new Map<number | null, number>();
+  for (;;) {
+    try {
+      return await once(extension, model, request, settings);
+    } catch (error) {
+      if (!(error instanceof Failure)) {
+        throw error;
+      }
+      const each = rests[error.code as keyof Rests] ?? [];
+      const times = tried.get(error.code) ?? 0;
+      const rest = each[times];
+      const asked = error.wait * 1000;
+      if (rest === undefined || asked > each.at(-1)!) {
+        throw error;
+      }
+      tried.set(error.code, times + 1);
+      request.onAgain?.(error.message);
+      // Several agents that met the same trouble do not come back to the service in one stroke.
+      await pause(Math.max(rest, asked) * (1 + Math.random() / 4), request.signal);
+    }
+  }
+}
+
+// Run the program for one reply. Each piece of text it prints is passed on as it comes, for whoever
+// watches; its last line is the reply.
+function once(
   extension: Extension, model: string, request: ModelRequest, settings?: Asked,
 ): Promise<ModelReply> {
   return new Promise((done, failed) => {
@@ -30,15 +85,18 @@ export function answer(
     }
     let reply: ModelReply | null = null;
     let last = "";
+    let wait = 0;
     createInterface({ input: child.stderr }).on("line", (line) => {
       last = line.trim() === "" ? last : line.trim();
     });
     createInterface({ input: child.stdout }).on("line", (line) => {
-      const said = parsed(line) as { text?: unknown; thinking?: unknown; reply?: unknown } | null;
+      const said = parsed(line) as Partial<Record<"text" | "thinking" | "wait" | "reply", unknown>> | null;
       if (typeof said?.text === "string") {
         request.onText?.(said.text);
       } else if (typeof said?.thinking === "string") {
         request.onThinking?.(said.thinking);
+      } else if (typeof said?.wait === "number") {
+        wait = Math.min(Math.max(said.wait, 0), LONGEST_WAIT) || 0;
       } else if (isReply(said?.reply)) {
         reply = said.reply;
       }
@@ -52,7 +110,7 @@ export function answer(
         done(reply);
       } else {
         const silent = code === 0 ? "its program gave no reply Iris can read" : `exit code ${code}`;
-        failed(new Error(`${extension.name}: ${error?.message ?? (last || silent)}`));
+        failed(new Failure(`${extension.name}: ${error?.message ?? (last || silent)}`, code, wait));
       }
     };
     child.on("error", (error) => settle(null, error));

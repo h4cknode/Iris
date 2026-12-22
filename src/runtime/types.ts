@@ -252,6 +252,20 @@ export type RunOutcome =
   /** The process died mid-run; a later wake closed it. */
   | "interrupted";
 
+/**
+ * What the log holds of a run that failed, as its step `failed`: why, and `again`, when the agent is
+ * tried again. That is there only when the trouble passes by itself, a service that is down or at
+ * its limit: the work then spends none of its tries. `since` is when that trouble began, and `told`
+ * is true when the person read of it in this conversation already: an interface does not repeat it.
+ */
+export type Failed = { error: string; again?: string; since?: string; told?: true };
+
+/**
+ * What an error carries when it passes by itself and is no fault of the request: the seconds the
+ * service asked to be left alone, 0 when it named none.
+ */
+export type Passing = { later: number };
+
 /** One wake of an agent. It holds the agent until it ends or its lease runs out. */
 export type Run = {
   id: string;
@@ -511,6 +525,11 @@ export type Inbox = {
   done(events: readonly Event[]): void;
   /** Return work to the inbox. A null reason is an orderly shutdown and preserves the failure budget. */
   release(events: readonly Event[], reason?: string | null): void;
+  /**
+   * Return the work of a run that failed, and say what the log is to hold of it. One of its three
+   * tries is spent, unless the trouble passes by itself (`later`, as in `Passing`).
+   */
+  failed(run: Run, events: readonly Event[], error: string, later?: number): Failed;
   /** Deliver the final answer of a delegated session inside the transaction that closes its run. */
   finishWork(run: Run, stopped?: string): void;
   /** Return outstanding work to its coordinators when the person deletes its worker or thread. */
@@ -715,7 +734,18 @@ export type Outside = {
 export type ToolCall = { id: string; name: string; input: unknown };
 
 /** What a tool call produced, as text the model can read. */
-export type ToolResult = { callId: string; output: string; isError: boolean; pictures?: Seen[] };
+export type ToolResult = {
+  callId: string;
+  output: string;
+  isError: boolean;
+  pictures?: Seen[];
+  /**
+   * The model is shown all of `output`. False where it had no room for that: a long one is then
+   * shown in part, with a tool to read the rest. Not there in a result from an Iris that showed
+   * every long one in part. Settled as it is recorded: what the model has read never changes.
+   */
+  whole?: boolean;
+};
 
 /**
  * A picture a tool shows the model with its result: a file that is kept as it is, and what kind of
@@ -756,6 +786,11 @@ export type ModelRequest = {
    * it. For whoever watches: it is no part of the reply, and is never recorded or sent back.
    */
   onThinking?: (text: string) => void;
+  /**
+   * Called when the request is made anew within this call, and why: the service would not answer, or
+   * its reply broke off. What was written and thought so far is no part of the reply.
+   */
+  onAgain?: (why: string) => void;
 };
 
 /**
@@ -922,6 +957,11 @@ export type FileScope = "rules" | "workspace" | "system";
 export type Memory = {
   /** Where this agent's rules are kept. The file is not there until its person writes a rule. */
   rulesFile(agent: Agent): string;
+  /**
+   * Where the conventions of this agent's workspace are kept: its `AGENTS.md`, there or not yet, or
+   * its `CLAUDE.md` when it has that one only.
+   */
+  conventionsFile(agent: Agent): string;
   /**
    * A file of the person's as they open it. `system` is the agent's `system.md`, or the text Iris
    * comes with under a note to the person, when they wrote none for this agent.

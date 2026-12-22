@@ -8,10 +8,11 @@
  * says how they change, and `past.ts` how the agent looks into the first two.
  */
 import { lstatSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { dirname, join, resolve } from "node:path";
+import { basename, dirname, join, resolve } from "node:path";
 import type { Agent, Log, Memory, Said } from "../types.ts";
 import { shown, wordsOf, MAX_ENTRY } from "./entries.ts";
-import { instructionText, migrateInstructions, optionalText, replaceText, workspaceText } from "./instructions.ts";
+import { conventionsFile, instructionText, migrateInstructions } from "./instructions.ts";
+import { optionalText, replaceText, workspaceText } from "./instructions.ts";
 import { keepTools, originOf } from "./keep.ts";
 import { clip, recallTool, textOf, topicLine } from "./past.ts";
 import { saveSystem, systemShown, systemText } from "./system_file.ts";
@@ -91,6 +92,7 @@ export function createMemory(options: { home: string; log: Log; system: string }
     tools,
     identity,
     rulesFile,
+    conventionsFile: agent => conventionsFile(agent.workspace),
     system: agent => systemText(own(agent)),
     instructions: (agent, workspace) => instructionText(rulesFile(agent), workspace),
 
@@ -110,10 +112,10 @@ export function createMemory(options: { home: string; log: Log; system: string }
           replaceText(rulesFile(agent), text);
           return;
         }
+        const file = conventionsFile(agent.workspace);
         if (text.includes("\0") || Buffer.byteLength(text) > 64 * 1024) {
-          throw new Error("AGENTS.md must be text of at most 64 KiB.");
+          throw new Error(`${basename(file)} must be text of at most 64 KiB.`);
         }
-        const file = join(agent.workspace, "AGENTS.md");
         const mode = lstatSync(file, { throwIfNoEntry: false })?.mode;
         replaceText(file, text, mode === undefined ? 0o666 : mode & 0o777, mode !== undefined);
       });

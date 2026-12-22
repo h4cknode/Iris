@@ -62,7 +62,7 @@ export function ruleRemoved(text: string, rule: Rule): string {
 }
 
 /**
- * What the panel shows of an agent: its rules.md as read, the rules in it, the AGENTS.md of its
+ * What the panel shows of an agent: its rules.md as read, the rules in it, the conventions of its
  * workspace, and why the rules could not be read when they could not.
  */
 export type Instructions = { original: string; rules: Rule[]; local: string; unread: string };

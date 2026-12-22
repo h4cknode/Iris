@@ -83,8 +83,7 @@ test("editing tools affects the next run, including a shell call waiting for app
     expect(iris.asked(agent.id)).toHaveLength(1);
     settings.updateToolAssignments(agent.id, { add: ["read"], remove: ["shell", "memory"] });
     await thread.send("Yes", true);
-    // Reading brings its own second half: what a long result left out.
-    expect(options.model.requests[1]?.tools.map(t => t.name)).toEqual(["read", "read_result"]);
+    expect(options.model.requests[1]?.tools.map(t => t.name)).toEqual(["read"]);
     const results = iris.events({ agentId: agent.id, sessionId, type: "tool_result" }).map(e => e.payload);
     expect(results).toEqual([
       expect.objectContaining({ callId: "pending", isError: true }),
