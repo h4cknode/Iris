@@ -38,10 +38,33 @@ test("a read shows as many lines as fit, and says where to go on when they do no
 test("a search passes over what nobody wrote, unless it is asked to look there", async () => {
   for (const path of ["src/a.txt", "node_modules/b/b.txt", ".git/c.txt"]) put(path, "needle");
   for (const full of [false, true]) {
-    expect((await use("search", { pattern: "needle" }, full)).output).toBe("src/a.txt:1: needle");
+    const { output } = await use("search", { pattern: "needle" }, full);
+    expect(output).toBe(`${join("src", "a.txt")}:1: needle`);
     const named = await use("search", { pattern: "needle", path: "node_modules/b" }, full);
-    expect(named.output).toBe("node_modules/b/b.txt:1: needle");
+    expect(named.output).toBe(`${join("node_modules", "b", "b.txt")}:1: needle`);
   }
+});
+
+test("a search of many files keeps them in order, and passes over what is not text or too big", async () => {
+  const names = Array.from({ length: 100 }, (_, at) => join(`${at % 3}`, `${at}.txt`));
+  for (const name of names) put(name, `needle in ${name}`);
+  put("1/binary.bin", "needle\0");
+  put("1/big.txt", "needle\n".repeat(200_000));
+  const found = (await use("search", { pattern: "needle" })).output.split("\n");
+  expect(found.toSorted()).toEqual(names.map((name) => `${name}:1: needle in ${name}`).toSorted());
+  // A folder is finished before the next begins, however many files are read together.
+  const folders = found.map((line) => line[0]);
+  expect(folders.filter((folder, at) => folder !== folders[at - 1])).toHaveLength(3);
+  put("1/many.txt", "needle\n".repeat(250));
+  expect((await use("search", { pattern: "needle" })).output).toContain("[stopped at 200 matches.");
+});
+
+test("a search finds the end of a line in a file with Windows line ends", async () => {
+  put("a.txt", "needle first\r\nends with needle\r\nlast needle");
+  const found = "a.txt:2: ends with needle\na.txt:3: last needle";
+  expect((await use("search", { pattern: "needle$" })).output).toBe(found);
+  // The line end itself can still be looked for.
+  expect((await use("search", { pattern: "first\\r" })).output).toBe("a.txt:1: needle first");
 });
 
 test("an edit replaces the one passage it names, whatever is in the new text", async () => {

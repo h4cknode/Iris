@@ -3,6 +3,7 @@
  * resolve paths with their links followed and require the result to stay in the workspace.
  */
 import { lstatSync, realpathSync } from "node:fs";
+import type { Dirent } from "node:fs";
 import { mkdir, readdir, stat } from "node:fs/promises";
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { linesOf } from "./lines.ts";
@@ -14,6 +15,9 @@ import type { Tool } from "./tool.ts";
 const MAX_FILE_BYTES = 1_000_000;
 const LIST_ENTRIES = 500;
 const SEARCH_MATCHES = 200;
+// How many files a search reads at a time: one by one, a large project is seconds of waiting. More
+// than this gains little, and all of them are in memory together.
+const READ_TOGETHER = 32;
 // How much of a matching line search shows: a line of a minified file can be a whole file long.
 const MATCH_SHOWN = 500;
 // Passed over by a search, and left out of an ordinary workspace listing.
@@ -111,14 +115,13 @@ export const search: Tool = {
     const folder = fullAccess ? resolve(root, path) : inside(root, path);
     const narrow = "Narrow the pattern or the path to see the rest.";
     const files = (await stat(folder)).isFile() ? [folder] : filesUnder(folder);
-    for await (const file of files) {
+    for await (const { file, text } of textsOf(files)) {
       signal.throwIfAborted();
-      const text = await textOf(file).catch(() => null);
       if (text === null) {
         continue;
       }
       for (const [index, line] of text.split("\n").entries()) {
-        const found = expression.exec(line);
+        const found = matchIn(line, expression);
         if (found === null) {
           continue;
         }
@@ -136,6 +139,13 @@ export const search: Tool = {
     return matches.length === 0 ? "No matches." : matches.join("\n");
   },
 };
+
+// In a file with Windows line ends a line still holds its \r: the end of the line, for a pattern
+// that names it with $, is before the \r as well.
+function matchIn(line: string, expression: RegExp): RegExpExecArray | null {
+  const found = expression.exec(line);
+  return found ?? (line.endsWith("\r") ? expression.exec(line.slice(0, -1)) : null);
+}
 
 // A matching line as search shows it: whole when it is short, the stretch around the match when not.
 function around(line: string, at: number): string {
@@ -175,19 +185,50 @@ export const write: Tool = {
   },
 };
 
-// Every file below `folder`, skipping the folders nobody wants searched.
-async function* filesUnder(folder: string): AsyncGenerator<string> {
-  for (const entry of await readdir(folder, { withFileTypes: true })) {
-    if (SKIPPED.has(entry.name)) {
-      continue;
-    }
+// Every file below `folder`, skipping the folders nobody wants searched. The folders inside one are
+// opened together, and gone through in their order.
+async function* filesUnder(folder: string, opened = entriesOf(folder)): AsyncGenerator<string> {
+  const entries = (await opened).filter((entry) => !SKIPPED.has(entry.name));
+  const inner = entries.map((entry) => entry.isDirectory() ? entriesOf(join(folder, entry.name)) : null);
+  for (const [index, entry] of entries.entries()) {
     const path = join(folder, entry.name);
-    if (entry.isDirectory()) {
-      yield* filesUnder(path);
+    const below = inner[index];
+    if (below) {
+      yield* filesUnder(path, below);
     } else if (entry.isFile()) {
       yield path;
     }
   }
+}
+
+function entriesOf(folder: string): Promise<Dirent[]> {
+  const entries = readdir(folder, { withFileTypes: true });
+  // A folder that cannot be opened fails the search when its turn comes, and not if it never does.
+  entries.catch(() => {});
+  return entries;
+}
+
+// The files in their order, each with its text: null for one a search does not take.
+async function* textsOf(files: Iterable<string> | AsyncIterable<string>) {
+  const readAll = (group: string[]) => Promise.all(
+    group.map(async (file) => ({ file, text: await textOf(file).catch(() => null) })),
+  );
+  let group: string[] = [];
+  try {
+    for await (const file of files) {
+      group.push(file);
+      if (group.length === READ_TOGETHER) {
+        const full = group;
+        group = [];
+        yield* await readAll(full);
+      }
+    }
+  } catch (error) {
+    // The files that come before a folder that cannot be opened are still searched before it fails.
+    yield* await readAll(group);
+    throw error;
+  }
+  yield* await readAll(group);
 }
 
 // The real location of `path`, which must exist and lie inside the workspace. Links are followed
