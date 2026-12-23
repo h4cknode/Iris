@@ -161,7 +161,8 @@ for laying out diagrams in terminal cells.
   model in a request of its own (`src/runtime/loop/assent.ts`) that holds only what was asked
   and what was answered. Anything but a clear yes is a no. What it read is recorded as an
   `assent` step before anything is done on it, and the blocks read that step, never the
-  words. An ordinary question is not read: the agent reads its answer itself.
+  words. An ordinary question is not read: the agent reads its answer itself. With another
+  question open in the conversation, words sent to neither in particular are no yes.
 - Draft assignments pin a trusted connector in the log. Preserve its boundary across retries, approvals,
   profile changes and other turns in the conversation. Scoped tool decisions require the ID-bound UI or SDK action.
   Never interpret a portal response as user consent. Store the exact review with the draft result.
@@ -173,8 +174,9 @@ for laying out diagrams in terminal cells.
   calendar answers one question and leaves out what does not: a sign that is on every day says nothing.
 - Internal mail belongs to the inbox. Store the assignment and its delivery together,
   derive the sender from the run, and use the assignment's return address for feedback.
-  Timers, program events and private mail in that thread wait for the person's reply. The outbox
-  carries the coordinator's answer to the person. An optional one-shot timer keyed
+  Private mail in that thread waits behind any question to the person. Timers and program
+  events wait only behind calls that need their yes. The outbox carries the coordinator's
+  answer to the person. An optional one-shot timer keyed
   by the assignment checks for silence and is retired by its result or failure.
   A job is delivered into the one conversation its worker has with their person, so that
   the worker keeps one context. Nothing may tell a job by its session: use the assignment
@@ -219,8 +221,18 @@ for laying out diagrams in terminal cells.
 - A run has no limit of rounds: the loop goes on until the model asks for no
   more tools, asks the person, or is stopped by them. Do not add a count: a job
   cut at a number waits for a person who may be away for days. The agent is
-  told so in its system text, with what follows: while a run lasts, whatever
-  else happens waits for it to end.
+  told so in its system text, with what follows: while a run lasts, only the
+  person is heard, and whatever else happens waits for it to end.
+- When the person writes while an agent works, the run gives way between two steps
+  (`gave_way`). What woke it goes back to the inbox and spends no try, the person is
+  answered in a run of its own, and the work goes on from where it stood (`resumed`).
+  Never slip their words into the run in flight: a model with work in hand goes on with
+  it, and answers at its end or never. For the same reason what the agent is told of it
+  stands last in what it reads, and again after every round until it has answered
+  (`work_waits`). A stop while it answers stops the paused work too. A job of another
+  agent, a bounded check, an isolated session and a draft assignment do not give way.
+- What woke a run is asked of the run (`wokenBy`). An event names only the last run that
+  took it up, and work that gave way is taken up by more than one.
 - The editable identity in each agent's `memory/identity.md` follows the agent's name
   in the system prompt. Seed it from its mission and read it once per run, including for
   tool continuations and summaries in that run. Render tool guidance from the same
@@ -370,7 +382,8 @@ for laying out diagrams in terminal cells.
    total claims for replay protection. An orderly shutdown preserves the event's retry budget,
    and so does a model that cannot answer now (`src/runtime/inbox/again.ts`).
 2. **One run at a time per agent.** Events that arrive meanwhile wait in the
-   inbox, and the run in flight is not shown them. Each run records what woke
+   inbox, and the run in flight is not shown them. When the person wrote, it
+   ends between two steps and leaves its place to them. Each run records what woke
    it: an event joins the conversation where a run first took it up.
 3. **A run never waits.** A question, an approval or a long job ends the run.
    The answer comes back later as an event.

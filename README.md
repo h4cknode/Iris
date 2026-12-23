@@ -101,6 +101,9 @@ bun run iris observer
 **Lens** follows one run. Click the dial to inspect each tool call and its result.
 **Board** shows activity across agents, including failures and questions waiting for you.
 
+You can write while an agent works. It stops between two steps, answers you and goes on, and the
+conversation says so. **Esc** while it answers stops the work too.
+
 When a model's service is down or at its limit, the agent keeps its work and goes on by itself once
 the service answers again. The conversation says when it tries next.
 

@@ -164,8 +164,7 @@ const ask: Tool = {
     "Ask the person something you cannot go on without: a decision that is theirs, or a fact " +
     "only they know. This run ends here, and you are woken in this same conversation when they " +
     "answer. That may be much later, so first finish and save what does not depend on the answer. " +
-    "Until they answer, the timers, news and letters of this conversation wait as well: a question " +
-    "you could have settled yourself holds up everything that was to come back here. " + USE +
+    "Timers and news still wake you here meanwhile: do their work, and leave the question open. " + USE +
     " Ask once: a call that waits for their yes by itself needs no question before it.",
   input: words("The question, with what they need to know to answer it.", PIECES),
   async run(input, root) {

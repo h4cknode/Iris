@@ -7,6 +7,11 @@ import { join } from "node:path";
 import { openWatch } from "../../src/runtime/log/watch.ts";
 import type { WatchRow } from "../../src/runtime/log/watch.ts";
 import { CLIP, folder } from "./operations.ts";
+import type { Operation } from "./operations.ts";
+// @ts-expect-error The page is plain JavaScript, with no types.
+import { derive, titleOf } from "./page/derive.js";
+// @ts-expect-error As above.
+import { state } from "./page/store.js";
 import { observe } from "./server.ts";
 
 let seq = 0;
@@ -60,6 +65,46 @@ test("an event joins the run that took it up, and remembers a retry", () => {
   expect(fold.states([{ seq: news?.seq ?? 0, state: "failed" }])).toHaveLength(0);
 });
 
+/** What the page works out from these operations. */
+function seen(ops: Operation[]) {
+  state.ops = new Map(ops.map((op) => [op.id, op]));
+  state.version += 1;
+  return derive();
+}
+
+test("work paused to answer the person is told from work tried again", () => {
+  const fold = folder(() => "Iris");
+  // Read once it is over: the row of the message names the last run that had it in hand.
+  const [asked] = fold.feed([row("in", "message", { text: "Do it." }, { run_id: "r4", state: "done" })]);
+  const woke = (run_id: string) => row("step", "woke", { events: [asked && `e${asked.seq}`] }, { run_id });
+  const ops = fold.feed([
+    woke("r1"), row("step", "gave_way", null), row("out", "message", { text: "Here." }, { run_id: "r2" }),
+    woke("r3"), row("step", "failed", { error: "down" }, { run_id: "r3" }),
+    woke("r4"), row("step", "stopped", { work: true }, { run_id: "r4" }),
+  ]);
+  expect(asked?.run).toBe("r1");
+  const runs = [...seen(ops).runs.values()];
+  expect(runs.map(({ key, again, status, title }) => [key, again, status, title]).sort()).toEqual([
+    ["r1", "", "paused", "Do it."], ["r2", "", "ok", "Here."],
+    ["r3", "resumed", "ko", "Do it."], ["r4", "retry", "ok", "Do it."],
+  ]);
+  const told = ops.filter(({ kind }) => kind === "pause" || kind === "stop").map((op) => titleOf(op));
+  expect(told).toEqual(["Work paused to answer you", "Stopped by user, with the work that was paused"]);
+});
+
+test("a question waits until it is answered, also when a timer speaks after it", () => {
+  const fold = folder(() => "Iris");
+  const ops = fold.feed([
+    row("out", "question", { text: "Red or blue?" }, { state: "claimed" }),
+    row("in", "timer", { text: "Tea." }, { run_id: "r2", state: "done" }),
+    row("out", "message", { text: "Tea is ready." }, { run_id: "r2" }),
+  ]);
+  const asked = ops[0]!;
+  expect([...seen(ops).asking]).toEqual([asked.id]);
+  expect(fold.states([{ seq: asked.seq, state: "done" }])).toEqual([asked]);
+  expect(seen(ops).asking.size).toBe(0);
+});
+
 test("a long text travels cut, and says how long it was", () => {
   const fold = folder(() => "Iris");
   const [op] = fold.feed([row("in", "message", { text: "x".repeat(CLIP + 50) })]);
@@ -104,6 +149,18 @@ test("the window reads a log no other process has open", () => {
   expect(watch.timers()).toHaveLength(1);
   watch.close();
   expect(() => openWatch(join(dir, "missing.db"))).toThrow();
+  rmSync(dir, { recursive: true });
+});
+
+test("of what an agent said, only the state of a question is followed", () => {
+  const dir = home();
+  const log = new Database(join(dir, "iris.db"));
+  const said = "INSERT INTO events (id, agent_id, kind, type, state) VALUES (?, 'a1', 'out', ?, 'claimed')";
+  for (const type of ["question", "message"]) log.run(said, [type, type]);
+  log.close();
+  const watch = openWatch(join(dir, "iris.db"));
+  expect(watch.states(0).map((each) => each.seq)).toEqual([1, 2]);
+  watch.close();
   rmSync(dir, { recursive: true });
 });
 

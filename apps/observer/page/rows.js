@@ -1,6 +1,6 @@
 // How one operation looks in a list. Each kind has its own shape, so that a command, a message, a
 // timer and an error are told apart before a word is read.
-import { GROUP, failed, gist, isRunning, runKey } from "./derive.js";
+import { GROUP, failed, gist, isRunning, runKey, titleOf } from "./derive.js";
 import { clock, firstLine, h, icon, lasted, plain, rhythmOf } from "./format.js";
 import { state } from "./store.js";
 
@@ -23,6 +23,7 @@ export const STATUS = {
   ko: ["Failed", "bad"],
   queued: ["Queued", "warn"],
   quiet: ["Silent", "mute"],
+  paused: ["Paused", "mute"],
   ok: ["Succeeded", "good"],
 };
 
@@ -92,7 +93,7 @@ export function words(op) {
   if (op.kind === "news") return h("span", { class: "prose" }, tag(op.from ?? "signal"), gist(op.text, 220));
   if (op.kind === "said") return h("span", { class: "prose note" }, line);
   if (op.kind === "failure") return h("span", { class: "errline" }, line || "Failed run");
-  if (op.kind === "stop") return h("span", { class: "prose" }, "Stopped by user");
+  if (op.kind === "stop" || op.kind === "pause") return h("span", { class: "prose" }, titleOf(op));
   return h("span", { class: "prose note" }, "Conversation summarized. The agent continues from here.");
 }
 

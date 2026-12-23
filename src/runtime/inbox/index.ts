@@ -95,7 +95,12 @@ export function createInbox(log: Log): Inbox {
       // Tried before, it may be the poison: alone, it cannot fail its neighbours again.
       const where = { agentId, kind: "in", state: "pending" } as const;
       let events = [oldest];
-      if (oldest.attempts === 0 && !oldest.monitorId && !log.agent(agentId)?.isolation) {
+      const { runId } = oldest;
+      const gave = runId !== null && gaveWay(log, oldest);
+      if (gave) {
+        // What one run had in hand when it gave way is taken up again together.
+        events = log.events({ ...where, runId });
+      } else if (oldest.attempts === 0 && !oldest.monitorId && !log.agent(agentId)?.isolation) {
         if (oldest.type === "agent" && target !== null) {
           // One reply can address several results only when they came through the same channel.
           const via = (oldest.payload as AgentLetter).via;
@@ -108,8 +113,9 @@ export function createInbox(log: Log): Inbox {
           events = nextChannel < 0 ? letters : letters.slice(0, nextChannel);
         } else {
           const fromPerson = personal(oldest);
-          events = log.events(where).filter(event => !event.monitorId && event.type !== "agent" &&
-            personal(event) === fromPerson && targetOf(event) === target);
+          // Only what no run had in hand: work that gave way to these goes on by itself afterwards.
+          events = log.events(where).filter(event => event.attempts === 0 && !event.monitorId &&
+            event.type !== "agent" && personal(event) === fromPerson && targetOf(event) === target);
         }
       }
       if (target === null) {
@@ -121,7 +127,8 @@ export function createInbox(log: Log): Inbox {
       // tells: one that still waits untried means no run has worked there yet.
       const first = log.events({ agentId, sessionId: target, limit: 1 })[0];
       const untouched = first === undefined || (first.state === "pending" && first.attempts === 0);
-      return { sessionId: target, newSession: untouched, events };
+      const batch = { sessionId: target, newSession: untouched, events };
+      return gave ? { ...batch, resumes: true } : batch;
     },
 
     claim(batch: Batch, run: Run): void {
@@ -167,12 +174,23 @@ export function createInbox(log: Log): Inbox {
       });
     },
 
+    paused({ agentId, sessionId }) {
+      const waiting = log.events({ agentId, sessionId, kind: "in", state: "pending" });
+      return waiting.filter((event) => gaveWay(log, event));
+    },
+
     failed(run, events, error, later) {
       const failed = failedOf(log, run, events[0], { error, later }, Date.now());
       this.release(events, failed.again === undefined ? error : null);
       return failed;
     },
   };
+}
+
+// True when the last run that had this in hand stopped to hear the person, and is to go on with it.
+function gaveWay(log: Log, { agentId, runId }: Event): boolean {
+  if (runId === null) return false;
+  return log.events({ agentId, runId, kind: "step", type: "gave_way", limit: 1 }).length > 0;
 }
 
 function idsOf(events: readonly Event[]): string[] {

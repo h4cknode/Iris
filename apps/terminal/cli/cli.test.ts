@@ -1,4 +1,5 @@
 /** Drive the public CLI in a fresh home. All provider traffic stays on the loopback interface. */
+import { Database } from "bun:sqlite";
 import { afterEach, beforeEach, expect, test } from "bun:test";
 import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -25,6 +26,26 @@ async function call(args: string[], input = "", code = 0): Promise<string> {
     new Response(process.stderr).text(), process.exited]);
   if (result !== code) throw new Error(args.join(" ") + " exited " + result + "\n" + out + err);
   return code ? err : out;
+}
+
+/** What a stand-in for the service streams back: words, or a command to run. */
+function streamed(model: string, said: { text: string } | { command: string }): Response {
+  const calls = "command" in said;
+  const block = calls ? { type: "tool_use", id: "call_fixture", name: "shell", input: {} }
+    : { type: "text", text: "" };
+  const delta = calls ? { type: "input_json_delta", partial_json: JSON.stringify(said) }
+    : { type: "text_delta", text: said.text };
+  const message = { type: "message", id: "msg_fixture", role: "assistant", model,
+    content: [], stop_reason: null, usage: { input_tokens: 8, output_tokens: 0 } };
+  const events = [{ type: "message_start", message },
+    { type: "content_block_start", index: 0, content_block: block },
+    { type: "content_block_delta", index: 0, delta },
+    { type: "content_block_stop", index: 0 },
+    { type: "message_delta", usage: { output_tokens: 2 },
+      delta: { stop_reason: calls ? "tool_use" : "end_turn" } },
+    { type: "message_stop" }];
+  return new Response(events.map(e => "event: " + e.type + "\ndata: " + JSON.stringify(e) + "\n\n").join(""),
+    { headers: { "content-type": "text/event-stream" } });
 }
 
 afterEach(async () => {
@@ -186,16 +207,7 @@ test("keeper reads persisted model settings; sessions and monitor edits retain t
   const server = Bun.serve({ hostname: "127.0.0.1", port: 0, async fetch(request) {
     const body = await request.json() as (typeof received)[number];
     received.push(body);
-    const message = { type: "message", id: "msg_fixture", role: "assistant", model: body.model,
-      content: [], stop_reason: null, usage: { input_tokens: 8, output_tokens: 0 } };
-    const events = [{ type: "message_start", message },
-      { type: "content_block_start", index: 0, content_block: { type: "text", text: "" } },
-      { type: "content_block_delta", index: 0, delta: { type: "text_delta", text: "Local reply" } },
-      { type: "content_block_stop", index: 0 },
-      { type: "message_delta", delta: { stop_reason: "end_turn" }, usage: { output_tokens: 2 } },
-      { type: "message_stop" }];
-    return new Response(events.map(e => "event: " + e.type + "\ndata: " + JSON.stringify(e) + "\n\n").join(""),
-      { headers: { "content-type": "text/event-stream" } });
+    return streamed(body.model, { text: "Local reply" });
   } });
   env.ANTHROPIC_BASE_URL = server.url.href;
   try {
@@ -243,6 +255,42 @@ test("keeper reads persisted model settings; sessions and monitor edits retain t
     await call(["runtime", "--reset"]);
     expect(JSON.parse(await call(["runtime"])).stored).toEqual({});
   } finally {
+    server.stop(true);
+  }
+}, 30000);
+
+test("a message sent while the agent is at work is answered before the work ends", async () => {
+  const [begun, written] = [Promise.withResolvers<void>(), Promise.withResolvers<void>()];
+  const server = Bun.serve({ hostname: "127.0.0.1", port: 0, async fetch(request) {
+    const { model, messages } = await request.json() as { model: string; messages: unknown[] };
+    const read = JSON.stringify(messages);
+    if (read.includes("Halfway.") || (read.includes("tool_result") && !read.includes("How far"))) {
+      return streamed(model, { text: "All done." });
+    }
+    if (read.includes("How far")) return streamed(model, { text: "Halfway." });
+    // The work's first step is asked for once the second message is in.
+    begun.resolve();
+    await written.promise;
+    return streamed(model, { command: "echo step" });
+  } });
+  env.ANTHROPIC_BASE_URL = server.url.href;
+  try {
+    await call(["new", "worker", "Test", "--profile", "full-access", "-w", root]);
+    await call(["set", "anthropic", "ANTHROPIC_API_KEY"], "fixture-key");
+    const work = call(["send", "worker", "Do the work."]);
+    await begun.promise;
+    const asked = call(["send", "worker", "How far are you?", "--continue"]);
+    const log = new Database(join(home, "iris.db"), { readonly: true });
+    const heard = log.query<{ n: number }, []>("SELECT count(*) AS n FROM events WHERE kind = 'in'");
+    for (let look = 0; look < 100 && heard.get()?.n !== 2; look += 1) await Bun.sleep(50);
+    log.close();
+    written.resolve();
+    for (const shown of await Promise.all([work, asked])) {
+      const told = shown.match(/work paused|Halfway\.|All done\./g);
+      expect(told).toEqual(["work paused", "Halfway.", "All done."]);
+    }
+  } finally {
+    written.resolve();
     server.stop(true);
   }
 }, 30000);

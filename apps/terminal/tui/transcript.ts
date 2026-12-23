@@ -91,13 +91,13 @@ export function added(transcript: Transcript, items: readonly Item[], joined = f
 export function spaced(before: Item | undefined, item: Item): boolean {
   // A blank line sets off the header, what the person or anyone else said, long text and a
   // failure. The agent's tools stay together, and each thing it says stands apart: from its
-  // tools, and from what it said before.
+  // tools and what was noted of them, and from what it said before.
   const apart = (one: Item): boolean =>
     one.kind === "person" ||
     one.kind === "arrived" ||
     one.kind === "asked" ||
     (one.kind === "note" && one.tone !== "quiet");
-  const said = item.kind === "agent" && (before?.kind === "tool" || before?.kind === "agent");
+  const said = item.kind === "agent" && ["tool", "note", "agent"].includes(before?.kind ?? "");
   return before !== undefined && (apart(item) || apart(before) || before.kind === "header" || said);
 }
 
@@ -126,8 +126,10 @@ export function shown(transcript: Transcript, piece: Shown): Transcript {
       return added(finished(transcript), [summed(piece.tokens)]);
     case "unsummed":
       return added(finished(transcript), [unsummed(piece.reason)]);
+    case "paused":
+      return added(finished(transcript), [paused()]);
     case "stopped":
-      return added(finished(transcript), [note("stopped", "quiet")]);
+      return added(finished(transcript), [stopped(piece.work === true)]);
     case "arrived":
       // A line that comes in while the screen watches was typed somewhere else.
       return added(finished(transcript), [arrived(piece.type, piece.text, "another terminal")]);
@@ -140,17 +142,11 @@ export function shown(transcript: Transcript, piece: Shown): Transcript {
   }
 }
 
-/** The items of a conversation rebuilt from its events, as they were shown while it happened. */
-export function itemsOf(events: readonly Event[], earlierInputs: readonly Event[] = [], spoken = ""): Item[] {
-  // A personal message or a specialist's answer can produce a reply for the person.
-  const heard = [...earlierInputs, ...events].filter((event) => {
-    if (event.kind !== "in") return false;
-    if (event.type !== "agent") return event.type === "message";
-    const letter = event.payload as AgentLetter;
-    return !event.monitorId && event.sessionId !== letter.task &&
-      ["result", "blocked", "question"].includes(letter.mode);
-  });
-  const answering = new Set(heard.map((event) => event.runId));
+/**
+ * The items of a conversation rebuilt from its events, as they were shown while it happened. What a
+ * run outside `answering` writes is the agent's own note: nobody waited for a reply.
+ */
+export function itemsOf(events: readonly Event[], answering?: ReadonlySet<string>, spoken = ""): Item[] {
   // What the agent's last reply said. The message that follows repeats it, and is not shown twice.
   return events.flatMap((event) => {
     if (event.kind === "out" && event.type !== "question") {
@@ -163,7 +159,7 @@ export function itemsOf(events: readonly Event[], earlierInputs: readonly Event[
       const reply = event.payload as ModelReply;
       spoken = reply.stop === "tools" ? "" : reply.text;
     }
-    return itemsOfEvent(event, event.runId !== null && !answering.has(event.runId));
+    return itemsOfEvent(event, event.runId !== null && answering?.has(event.runId) !== true);
   });
 }
 
@@ -238,8 +234,11 @@ function itemsOfEvent(event: Event, aside: boolean): Item[] {
     const asks = (event.payload as Question | null)?.calls !== undefined;
     return [question(textOf(event.payload).trim(), true, asks)];
   }
+  if (event.type === "gave_way") {
+    return [paused()];
+  }
   if (event.type === "stopped") {
-    return [note("stopped", "quiet")];
+    return [stopped((event.payload as { work?: true } | null)?.work === true)];
   }
   if (event.type === "summary") {
     return [summed((event.payload as Summary).tokens)];
@@ -281,6 +280,11 @@ function arrived(type: string, text: string, elsewhere: string | null): Item {
   }
   return elsewhere === null ? { kind: "person", text } : { kind: "arrived", from: elsewhere, text };
 }
+
+// The agent left its work to hear the person. Said, so that nobody has to ask it to go on.
+const paused = (): Item => note("work paused to answer you: it goes on afterwards", "quiet");
+const stopped = (work: boolean): Item =>
+  note(work ? "stopped, with the work that was paused" : "stopped", "quiet");
 
 // Where a conversation was summed up. What is above it on the screen the agent no longer has
 // before it word for word: it has the summary, and can look the rest up.

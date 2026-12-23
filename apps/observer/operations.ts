@@ -13,7 +13,7 @@ export const CLIP = 4000;
 /** What an operation is. The page gives each kind its own look. */
 export type OperationKind =
   | "message_in" | "message_out" | "question" | "mail_in" | "timer" | "news"
-  | "shell" | "tool" | "said" | "failure" | "summary" | "stop";
+  | "shell" | "tool" | "said" | "failure" | "summary" | "stop" | "pause";
 
 /** One operation, with only what the log holds about it. */
 export type Operation = {
@@ -44,12 +44,14 @@ export type Operation = {
   from?: string;
   again?: string;
   unasked?: boolean;
-  /** For an incoming event: pending, claimed, done or failed. */
+  /** For an incoming event: pending, claimed, done or failed. For a question: done once it is answered. */
   state?: string;
   /** For what the model wrote: whether the same words then left as a message. */
   sent?: boolean;
-  /** For an incoming event: every run it woke, a retry included. */
+  /** For an incoming event: every run it woke, a retry included. The first is where it is shown. */
   woke?: string[];
+  /** For a stop: whether the work paused to answer the person was stopped too. */
+  paused?: boolean;
 };
 
 /** Where an operation's whole text is in the log: the row of the call and the row of its result. */
@@ -59,7 +61,7 @@ export type Source = { seq: number; call?: string; result?: number };
 export type Folder = {
   /** Take rows in log order. Returns every operation that is new or changed, each once. */
   feed(rows: readonly WatchRow[]): Operation[];
-  /** Take the current states of incoming events. Returns the operations whose state changed. */
+  /** Take the current states of incoming events and questions. Returns the operations that changed. */
   states(list: readonly WatchState[]): Operation[];
   source(id: string): Source | undefined;
 };
@@ -118,6 +120,10 @@ export function folder(nameOf: (agentId: string) => string): Folder {
 
   function outgoing(row: WatchRow, p: Json, changed: Set<Operation>): Operation {
     const op = make(row, row.type === "question" ? "question" : "message_out", text(p.text));
+    if (op.kind === "question") {
+      op.state = row.state ?? undefined;
+      bySeq.set(row.seq, op);
+    }
     if (text(p.via) !== "") op.via = text(p.via);
     if (p.unasked === true) op.unasked = true;
     for (const note of said.get(op.run) ?? []) {
@@ -193,7 +199,8 @@ export function folder(nameOf: (agentId: string) => string): Folder {
     for (const id of Array.isArray(p.events) ? p.events : []) {
       const op = byEvent.get(text(id));
       if (op === undefined || run === "") continue;
-      if (op.run === "") op.run = run;
+      // Its row names the last run that took it up, which is not where its work began.
+      if (op.woke === undefined) op.run = run;
       op.woke = [...new Set([...(op.woke ?? []), run])];
       changed.add(op);
     }
@@ -206,7 +213,11 @@ export function folder(nameOf: (agentId: string) => string): Folder {
       if (op !== undefined) changed.add(op);
     } else if (row.type === "woke") woke(row, p, changed);
     else if (row.type === "failed") changed.add(make(row, "failure", text(p.error)));
-    else if (row.type === "stopped") changed.add(make(row, "stop", ""));
+    else if (row.type === "stopped") {
+      const op = make(row, "stop", "");
+      if (p.work === true) op.paused = true;
+      changed.add(op);
+    } else if (row.type === "gave_way") changed.add(make(row, "pause", ""));
     else if (row.type === "summary") changed.add(make(row, "summary", text(p.text)));
     // Every other step is bookkeeping of the loop: it says nothing a person watches for.
   }

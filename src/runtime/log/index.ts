@@ -200,12 +200,14 @@ export function openLog(path: string): Log {
     event: findEvent,
     nextInput(agentId, sessionId) {
       const thread = sessionId === undefined ? "" : " AND i.session_id = ?";
+      // Open questions are few, and are looked for by their state. The plus keeps SQLite from going
+      // through the whole conversation for them instead, once for each event that waits.
       const sql = `SELECT i.* FROM events i WHERE i.agent_id = ? AND i.kind = 'in' AND i.state = 'pending'
-        ${thread} AND (i.type IN ('message','answer') OR NOT EXISTS (
-          SELECT 1 FROM events q WHERE q.agent_id = i.agent_id AND q.session_id = i.session_id
-          AND ((q.kind = 'out' AND q.type = 'question' AND q.state IN ('pending','claimed'))
-            OR (q.kind = 'in' AND q.type IN ('message','answer') AND q.state = 'pending'))))
-        ORDER BY i.seq LIMIT 1`;
+        ${thread} AND (${SPEAKS} OR NOT EXISTS (
+          SELECT 1 FROM events q WHERE q.agent_id = i.agent_id AND q.kind = 'out' AND q.type = 'question'
+          AND q.state IN ('pending','claimed') AND +q.session_id = i.session_id
+          AND (i.type = 'agent' OR json_extract(q.payload, '$.calls') IS NOT NULL)))
+        ORDER BY ${SPEAKS} DESC, ${GAVE} DESC, CASE WHEN ${GAVE} THEN -i.seq ELSE i.seq END LIMIT 1`;
       const args = sessionId === undefined ? [agentId] : [agentId, sessionId];
       const row = db.query<EventRow, string[]>(sql).get(...args);
       return row === null ? null : toEvent(row);
@@ -308,6 +310,12 @@ export function openLog(path: string): Log {
     },
   };
 }
+
+// True of an input `i` whose last run gave way to the person: it waits to be taken up again.
+const GAVE = `EXISTS (SELECT 1 FROM events g WHERE g.agent_id = i.agent_id AND g.run_id = i.run_id
+  AND g.kind = 'step' AND g.type = 'gave_way')`;
+// True of what the person wrote and nobody has answered yet.
+const SPEAKS = `(i.type IN ('message','answer') AND NOT ${GAVE})`;
 
 // Switch the file to WAL, where every process reads while one writes. Two processes that open a
 // new file at the same moment both ask for it, and SQLite sends one of them away at once, timeout

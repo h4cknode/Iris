@@ -57,6 +57,7 @@ type Asked =
   | "events"
   | "run"
   | "runs"
+  | "wokenBy"
   | "close";
 
 /** How to keep the agents awake: until when, where to say what happens, and a mark of the code. */
@@ -580,6 +581,7 @@ export function openIris(options: {
     events: log.events,
     run: log.run,
     runs: log.runs,
+    wokenBy: log.wokenBy,
     close: log.close,
     terminal(agent, thread) {
       return createTerminal({ agent, inbox, outbox, log, wake, ...thread,

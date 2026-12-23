@@ -385,7 +385,11 @@ export type Log = {
    */
   append(event: NewEvent): Event;
   event(id: string): Event | null;
-  /** Oldest input ready to run, optionally in one conversation. Background work waits behind a question. */
+  /**
+   * The input to run next, optionally in one conversation: what the person wrote, then work that gave
+   * way to them, the last one first, then the oldest of the rest. All but the first waits behind calls that
+   * wait for the person's yes. A letter waits behind any question.
+   */
   nextInput(agentId: string, sessionId?: string): Event | null;
   /** Events of one agent, in log order. */
   events(query: EventQuery): Event[];
@@ -430,6 +434,8 @@ export type Log = {
    */
   changed(): boolean;
   run(id: string): Run | null;
+  /** What woke a run, oldest first. An event names only the last run that took it up: this holds for all. */
+  wokenBy(runId: string): Event[];
   /** Runs of one agent, oldest first. With `last`, only the newest that many. */
   runs(agentId: string, last?: number): Run[];
 
@@ -525,6 +531,8 @@ export type Inbox = {
   done(events: readonly Event[]): void;
   /** Return work to the inbox. A null reason is an orderly shutdown and preserves the failure budget. */
   release(events: readonly Event[], reason?: string | null): void;
+  /** What one conversation still has to go on with, once the person who wrote meanwhile was answered. */
+  paused(where: Pick<Run, "agentId" | "sessionId">): Event[];
   /**
    * Return the work of a run that failed, and say what the log is to hold of it. One of its three
    * tries is spent, unless the trouble passes by itself (`later`, as in `Passing`).
@@ -553,6 +561,8 @@ export type Batch = {
   /** True when no run has worked in this session yet: the inbox opened it, or a channel named it. */
   newSession: boolean;
   events: Event[];
+  /** True when the run that had these in hand gave way to the person: the work goes on from there. */
+  resumes?: true;
 };
 
 // ── Block: outbox ───────────────────────────────────────────────────────────
@@ -638,6 +648,15 @@ export type RunInput = {
   events: readonly Event[];
   /** True when this run opens a new thread of work. */
   newSession: boolean;
+  /** True when an earlier run with these events in hand gave way to the person. */
+  resumes: boolean;
+  /** True when the person is heard in the middle of other work, which waits for this run to end. */
+  interrupts: boolean;
+  /**
+   * Asked between two steps: true when the person wrote meanwhile. The run then ends where it stands,
+   * and what woke it goes back to the inbox, to be taken up again once they were answered.
+   */
+  giveWay(): boolean;
   /** Every event of this run's session so far, in order, including the ones that woke the agent. */
   history(): Event[];
   /**

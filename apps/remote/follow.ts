@@ -54,12 +54,11 @@ export function follow(iris: Iris, agent: Agent, last: number, tell: (what: Tell
   let was = "";
   let open = false;
 
-  // A run takes its events before it records anything, so the answer never changes.
+  // A run says what woke it before it records anything else, so the answer never changes.
   function byPerson(runId: string): boolean {
     let person = woken.get(runId);
     if (person === undefined) {
-      person = iris.events({ agentId: agent.id, runId, kind: "in" })
-        .some((event) => event.type === "message" || event.type === "agent");
+      person = iris.wokenBy(runId).some(({ type }) => type === "message" || type === "agent");
       woken.set(runId, person);
     }
     return person;

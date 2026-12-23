@@ -3,13 +3,13 @@
  * is also where one process leaves word for another: stop, try again, what is being typed.
  */
 import type { Database } from "bun:sqlite";
-import type { Log, Run, RunOutcome } from "../types.ts";
-import { toRun } from "./schema.ts";
-import type { RunRow } from "./schema.ts";
+import type { Event, Log, Run, RunOutcome } from "../types.ts";
+import { toEvent, toRun } from "./schema.ts";
+import type { EventRow, RunRow } from "./schema.ts";
 
 type Tx = <T>(work: () => T) => T;
 type Asked = "openRun" | "startRun" | "renewRun" | "endRun" | "askStop" | "typing" | "thinking" | "askAgain";
-type RunStore = Pick<Log, Asked | "run" | "runs">;
+type RunStore = Pick<Log, Asked | "run" | "runs" | "wokenBy">;
 
 /** What the log does with runs, over its database. */
 export function runStore(db: Database, tx: Tx): RunStore {
@@ -76,6 +76,15 @@ export function runStore(db: Database, tx: Tx): RunStore {
       db.query(sql).run(agentId);
     },
     run: find,
+    wokenBy(runId: string): Event[] {
+      // The run said it as it began, and work it then gave back can have woken others since.
+      const sql = `SELECT i.* FROM runs r
+          JOIN events w ON w.agent_id = r.agent_id AND w.run_id = r.id AND w.type = 'woke'
+          JOIN json_each(w.payload, '$.events') named
+          JOIN events i ON i.id = named.value
+        WHERE r.id = ? ORDER BY i.seq`;
+      return db.query<EventRow, [string]>(sql).all(runId).map(toEvent);
+    },
     runs(agentId: string, last?: number): Run[] {
       // rowid is start order: runs of one agent are inserted one at a time, under the write lock.
       if (last !== undefined) {

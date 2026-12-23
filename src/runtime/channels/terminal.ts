@@ -60,8 +60,7 @@ export function createTerminal(parts: TerminalParts): Terminal {
   // Show a piece of what the run `runId` writes, marked when it is an aside.
   const type = (text: string, runId: string | null): void => {
     if (runId !== null && runId !== woken.runId) {
-      const woke = log.events({ agentId: agent.id, runId, kind: "in" });
-      const byPerson = woke.some((event) => {
+      const byPerson = log.wokenBy(runId).some((event) => {
         if (event.type !== "agent") return event.type === "message";
         const letter = event.payload as AgentLetter;
         return !event.monitorId && sessionId !== letter.task &&
@@ -192,9 +191,12 @@ export function createTerminal(parts: TerminalParts): Terminal {
       } else if (event.type === "summary_failed") {
         const reason = (event.payload as { error?: string } | null)?.error;
         show({ kind: "unsummed", reason: reason ?? "no reason was recorded" });
+      } else if (event.type === "gave_way") {
+        show({ kind: "paused" });
       } else if (event.type === "stopped") {
         ended = true;
-        show({ kind: "stopped" });
+        const { work } = (event.payload as { work?: true } | null) ?? {};
+        show(work ? { kind: "stopped", work } : { kind: "stopped" });
       } else if (event.type === "failed") {
         ended = true;
         const failed = event.payload as Partial<Failed> | null;

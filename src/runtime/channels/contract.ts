@@ -42,8 +42,10 @@ export type Shown =
   | { kind: "summed"; tokens: number }
   /** A summary was due and could not be had, and why. The conversation goes on whole. */
   | { kind: "unsummed"; reason: string }
-  /** A person stopped the run. */
-  | { kind: "stopped" }
+  /** The agent paused its work to answer the person, who wrote meanwhile. It goes on with it afterwards. */
+  | { kind: "paused" }
+  /** A person stopped the run, and with `work` also the work it had paused to answer them. */
+  | { kind: "stopped"; work?: true }
   /** The model is asked for its reply anew, and why. `broke` is true when part of it was shown. */
   | { kind: "again"; reason: string; broke: boolean }
   /**
@@ -60,7 +62,8 @@ export type TerminalParts = {
   inbox: Inbox;
   outbox: Outbox;
   /** Where the terminal follows the work, and leaves a person's request to stop. */
-  log: Pick<Log, "events" | "event" | "append" | "nextInput" | "openRun" | "run" | "askStop" | "tx">;
+  log: Pick<Log, "events" | "event" | "append" | "nextInput" | "openRun" | "run" | "wokenBy" | "askStop"
+    | "tx">;
   draftConnectors: () => string[];
   /** Have the agent woken: here, or by whoever keeps the agents awake. */
   wake: Waker;

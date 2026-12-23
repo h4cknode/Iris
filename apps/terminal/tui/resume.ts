@@ -1,4 +1,4 @@
-import type { Event, ModelReply } from "../../../src/runtime/types.ts";
+import type { AgentLetter, Event, ModelReply } from "../../../src/runtime/types.ts";
 import type { Iris } from "../../../src/runtime/iris.ts";
 import { itemsOf } from "./transcript.ts";
 import type { Item } from "./transcript.ts";
@@ -9,12 +9,14 @@ const BATCH = 48;
 export type HistoryPage = { items: Item[]; older?: () => HistoryPage };
 
 /** Open at the tail and give the live terminal the exact position where that snapshot ends. */
-export function resumeHistory(iris: Pick<Iris, "events">, agentId: string, sessionId: string, header: Item,
-  rows: number): { seen: number; page: HistoryPage } {
+export function resumeHistory(iris: Pick<Iris, "events" | "wokenBy">, agentId: string, sessionId: string,
+  header: Item, rows: number): { seen: number; page: HistoryPage } {
   const scope = { agentId, sessionId };
   const tail = iris.events({ ...scope, last: BATCH + 1 });
   const seen = tail.at(-1)?.seq ?? 0;
-  if (tail.length <= BATCH) return { seen, page: { items: [header, ...itemsOf(tail)] } };
+  if (tail.length <= BATCH) {
+    return { seen, page: { items: [header, ...itemsOf(tail, answering(iris, tail))] } };
+  }
   const beginning = iris.events({ ...scope, limit: 1 })[0]?.seq ?? Infinity;
   // Another client can clear the conversation between these two reads.
   if (beginning > seen) return { seen, page: { items: [header] } };
@@ -54,9 +56,7 @@ export function resumeHistory(iris: Pick<Iris, "events">, agentId: string, sessi
       }
     }
     const reply = prior?.kind === "step" ? prior.payload as ModelReply : undefined;
-    const runs = new Set(events.flatMap(e => e.kind === "step" && e.type === "model" && e.runId ? [e.runId] : []));
-    const inputs = [...runs].flatMap(runId => iris.events({ ...scope, runId, kind: "in" }));
-    const items = itemsOf(events, inputs, reply?.stop === "tools" ? "" : reply?.text);
+    const items = itemsOf(events, answering(iris, events), reply?.stop === "tools" ? "" : reply?.text);
     if (!older) items.unshift(header);
     return { items, older };
   }
@@ -67,4 +67,16 @@ export function resumeHistory(iris: Pick<Iris, "events">, agentId: string, sessi
     recent = { items: [...prev.items, ...recent.items], older: prev.older };
   }
   return { seen, page: recent };
+}
+
+// Which of these runs answer somebody: a message of the person, or what a specialist sent back.
+function answering(iris: Pick<Iris, "wokenBy">, events: readonly Event[]): Set<string> {
+  const wrote = events.filter(e => e.kind === "step" && e.type === "model");
+  const runs = new Set(wrote.flatMap(e => e.runId ?? []));
+  return new Set([...runs].filter(runId => iris.wokenBy(runId).some(event => {
+    if (event.type !== "agent") return event.type === "message";
+    const letter = event.payload as AgentLetter;
+    return !event.monitorId && event.sessionId !== letter.task &&
+      ["result", "blocked", "question"].includes(letter.mode);
+  })));
 }

@@ -271,7 +271,9 @@ async function talk(iris: Iris, agent: Agent, resume: boolean, message?: string,
         return 0;
       }
     }
-    const runs = requestId ? await terminal.send(message, false, { requestId }) : await terminal.chat([message]);
+    // Sent at once, also while the agent is at work there: it stops between two steps to answer.
+    if (!requestId) terminal.flush();
+    const runs = await terminal.send(message, false, { requestId });
     return runs.some((run) => run.outcome === "error") ? 1 : 0;
   }
   const interactive = process.stdin.isTTY === true;

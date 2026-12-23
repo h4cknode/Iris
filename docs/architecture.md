@@ -61,7 +61,7 @@ The diagrams reserve brick red for these five primitives.
 ## 4. The Five Rules
 
 1. **The event log is the only source of truth.** Nothing important lives only in process memory. You can stop the process at any time; the next wake-up resumes from where it left off.
-2. **One run at a time per agent.** Events that arrive during a run wait in the inbox.
+2. **One run at a time per agent.** Events that arrive during a run wait in the inbox. When the person writes, the run ends between two steps, they are answered, and the work goes on.
 3. **A run never waits.** A question, approval request, or long-running assignment ends the run. The response returns later as an event.
 4. **Modules do not know about each other.** `iris.ts` assembles them, `cycle.ts` makes them work together, and the interfaces only communicate through channels.
 5. **Nothing gets lost silently.** When incoming work cannot proceed or an agent's response cannot be delivered, the failure is reported to the sender, in the event log, and where the person is looking. Invalid values are rejected when supplied, not discovered later.
@@ -149,7 +149,15 @@ The event log is the only persistent store. The inbox holds its incoming pending
   as the news of a script or a timer fixed by the command line, enters the general one.
 - Only you open a new conversation. A timer or news only opens for an agent you've
   never written to.
-- An agent performs one run at a time. Anything that arrives in the meantime waits its turn.
+- An agent performs one run at a time. Timers, news and letters that arrive meanwhile wait for
+  its end.
+- **When you write while it works, the run gives way.** It ends between two steps (`gave_way`), and
+  what woke it goes back to the inbox with no try spent. You are answered in a run of its own, then
+  the work goes on from its last step. If you write again meanwhile, what was left last goes on
+  first. A job from another agent, a check with a deadline, an isolated session and a draft
+  assignment are finished first.
+- A question of the agent's stays open while timers and news go on working in that conversation. A
+  letter waits for your answer. A call that needs your yes holds them all.
 - Every step is written right away. If the process dies in half, the next awakening
   closes that run as interrupted and resumes the same work.
 - After a mistake the hearth tries again after a minute. The event is set aside at the third
@@ -160,7 +168,8 @@ The event log is the only persistent store. The inbox holds its incoming pending
   service asked. Then it goes on from the last step it recorded, with nobody there. You are
   told once, with the time of the next try, and a message of yours brings it forward. Work that
   meets nothing else for a day fails like any other, so that what waits behind it goes on.
-- A run stopped by a person closes as stopped, and is not retried.
+- A run stopped by a person closes as stopped, and is not retried. Work of that conversation that
+  had given way is stopped with it.
 - Deleting a conversation or an agent is the only case where the log loses rows: asks a
   person, and is refused while the agent works.
 - What a house does once, how to create the assistant, the event log reminds him. If you
@@ -258,7 +267,7 @@ result, and then so as long as it is finished.
   a question.
 - A run lasts as much as his work: no counter stops him in half. Go ahead until the
   model asks for tool, a minute or a day, and you can stop it at any time. We tell the
-  agent, with what follows: until he works, he feels nothing else.
+  agent, with what follows: while it works it hears only you.
 - The tools are six: `read`, `list`, `search`, `write`, `edit`, `shell`. With `ask` and
   `build` the tools on the files remain in the workspace. Commands start from the workspace.
 - A result is under 30,000 characters by itself. `read` reads a file of each size to
@@ -277,8 +286,10 @@ result, and then so as long as it is finished.
 - `edit` replaces one passage, that must stand in the file once. How its lines end, the
   Windows way or not, and the spaces at their ends do not stand in its way. When the file has
   no such passage nothing changes, and the model is shown the nearest one word for word.
-- A line that arrives while the agent works does not fit in half: the agent hears it
-  after the answer that was in progress.
+- What you write while the agent works is not slipped into the run in flight: a model with work in
+  hand goes on with it, and answers at the end or never. The run that answers you is told that the
+  work is kept and that you are waiting, last of all it reads and again after every step
+  (`work_waits`). The run that goes on is told to mind what you have said since (`resumed`).
 - Iris's credentials are not passed to the controls.
 - The model is the agent's own, or the home's default: the one `iris runtime` or `IRIS_MODEL` names, or else
   the one `models/default.json` does. No model is in the core: see [extensions.md](extensions.md#model-providers).
@@ -518,8 +529,8 @@ plus the two tools with which he speaks, `send` and `ask`.
 - Wake up from another, a timer for example, be quiet: to be heard use `send`, and can
   choose the channel from what you told him.
 - Your answer to a question falls as an event in the same conversation.
-- A question remains visible even if you reopen Iris. Timer, news and reports in that
-  conversation await your answer. The other conversations continue.
+- A question remains visible even if you reopen Iris. Timers and news go on meanwhile and leave
+  it open; the reports of other agents in that conversation wait for your answer.
 
 **Cards.** Beside their text, `send` and `ask` take `fields` (things shown by name, some for the person to
 fill in or correct) and `options` (what can be chosen, each with the value that comes back). Four more are only
@@ -580,8 +591,8 @@ A channel is the way between you and the agent. He does not work the agent: he w
 the inbox what comes, and shows or delivers what comes out.
 
 - **Terminal.** Use the command line and the full screen. Shows the text as it arrives,
-  tools, questions; stops a run of his conversation. What the agent says when no one
-  looks waits, and appears at the next opening.
+  tools, questions; stops a run of his conversation. It says when work was paused to
+  answer you. What the agent says when no one looks waits, and appears at the next opening.
 - **External channels.** It is the adaptor between the program of an extension and the
   two queues: what the program hears becomes a message, and what awaits that channel is
   passed to him for delivery.
@@ -723,7 +734,8 @@ panels are:
   Unicode. The chronology keeps the Markdown source and redesigns it when reopening the
   conversation. Esc stops the run, `/` opens the commands: among these `/model`, which
   gives the agent a model among those available, and `/context`. A discreet line says
-  when the conversation was summed up. Shift+Tab saves the next profile immediately.
+  when the conversation was summed up, and when work was paused to answer you. Shift+Tab
+  saves the next profile immediately.
   The agent uses the selected profile from its next run. In the creation
   form, Shift+Tab scrolls the profiles when the field is selected.
 - **Tool.** From the list of `o` premium agents, from the chat use `/tools`. The
@@ -756,7 +768,8 @@ a program of its own and writes its process and port in `observer.pid`. It has t
   to that name only, with readings only. The page asks for everything once, then listens; when
   another process writes to the log, what is new or changed is pushed to it.
 - `page/` is plain JavaScript with no build step and loads nothing from outside the machine.
-  `derive.js` works out how each run went and why something failed; each kind of operation has its
+  `derive.js` works out how each run went and why something failed, and tells work that was paused
+  and resumed from work tried again; each kind of operation has its
   own row (`rows.js`) and each kind of data its own rendering (`render.js`): a tree for JSON, a table
   for a list of alike objects, colours for a diff, marked lines for a program's output, formatted
   text for a message. `lens.js` lets a person move between runs and inspect the steps of one run.
@@ -905,10 +918,13 @@ History, notes, topics and conversation search stay inside that session. The age
     change, assigned to an agent one by one. Git is checked on repositories made for it.
     Azure DevOps is checked against a stand-in service, not a real organization.
 
+25. You are heard while an agent works: it answers between two steps and goes on. An open
+    question no longer holds up timers and news. Tested with the real model.
+
 **Next steps**
 
-25. Permissions: "Always agree" for a command, and yes for changes to files.
-26. Tell the officer where and when he heard you last time.
+26. Permissions: "Always agree" for a command, and yes for changes to files.
+27. Tell the officer where and when he heard you last time.
 
 ### Who Decides the Next Check
 

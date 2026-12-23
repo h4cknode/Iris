@@ -70,6 +70,7 @@ Select the headline or a step for details. **Follow live** returns to the newest
 
 Choose **Board** for your saved layout. Priority shows pending work and issues first. Otherwise, open the latest matching reply with **View reply**.
 Choose **All filters** for event types and silent runs. A check mark indicates a successful run.
+**Paused** marks work that stopped to answer you, and **resumed** the run that went on with it.
 Press **/** to search. The counts include matches beyond the first page. Expand a run and select a step
 for its result. Use **j** and **k** to move between steps, and **Esc** to close the panel.
 

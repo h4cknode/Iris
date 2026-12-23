@@ -46,11 +46,11 @@ function runHead(run, open) {
     changed();
   };
   const who = state.agents.length > 1 ? h("b", { class: "runwho" }, run.agent) : "";
-  const retry = run.retry ? h("span", { class: "tag" }, "retry") : "";
+  const again = run.again ? h("span", { class: "tag" }, run.again) : "";
   return h("button", { class: "runhead", title: run.title, "aria-expanded": String(open), onclick: toggle },
     h("i", { class: `dot t-${tone}` }),
     h("span", { class: "time" }, hm(run.start)),
-    h("span", { class: "runtitle" }, who, retry, run.title),
+    h("span", { class: "runtitle" }, who, again, run.title),
     h("span", { class: "runmeta" },
       count(run.cmds, "cmd", "k-cmd", "commands"),
       count(run.tools, "tool", "k-tool", "tool calls"),

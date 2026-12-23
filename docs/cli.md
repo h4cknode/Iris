@@ -183,13 +183,13 @@ Remove the local sign-in and stored OAuth credentials for an extension or a sour
 
 `iris chat <agent> [--continue|-c | --session ID]`
 
-Start a terminal conversation or read messages from stdin. `--continue` uses the latest run’s session. `--session` addresses an existing conversation of this agent. With neither option, a pending question takes precedence over starting a new conversation. Ctrl-D leaves.
+Start a terminal conversation or read messages from stdin. `--continue` uses the latest run’s session. `--session` addresses an existing conversation of this agent. With neither option, a pending question takes precedence over starting a new conversation. A line typed while the agent works is sent when it has finished. Ctrl-C stops the run and Ctrl-D leaves.
 
 ## send
 
 `iris send <agent> "<message>" [--continue|-c | --session ID] [--request-id KEY]`
 
-Send one message, wait for the run and print the answer. Session selection follows `chat`. A run that ends in error gives a nonzero exit status.
+Send one message, wait for the run and print the answer. Session selection follows `chat`. Sent while the agent is at work, the message is answered between two steps. In the conversation of that work, the command then follows it to its end. A run that ends in error gives a nonzero exit status.
 
 A repeated `--request-id` delivers the same message once within the selected session. Without
 `--session`, the key selects a stable thread. Use `/draft CONNECTOR assignment` to start a scoped

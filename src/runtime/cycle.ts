@@ -37,7 +37,8 @@ export const LEAVING = "leaving";
 type Started = { status: "started"; run: Run; batch: Batch; events: Event[] };
 // Why the loop failed. `later` is there when its trouble passes by itself, as `Passing` says.
 type Failure = { error: string; later?: number };
-type FailureKind = "failed" | "stopped" | "left";
+// How a run ended that did not end by itself. One that `gave` way to the person goes on later.
+type Broken = "failed" | "stopped" | "left" | "gave";
 
 /** Wake the agent for at most one run. A failing loop ends the run as "error"; it is not rethrown. */
 export async function wake(
@@ -57,12 +58,13 @@ export async function wake(
   if (start.status !== "started") {
     return start;
   }
-  const { failure, asked } = await work(agent, start, blocks, options.signal, leaseMs);
+  const { failure, asked, gave } = await work(agent, start, blocks, options.signal, leaseMs);
   const aborted = options.signal?.aborted === true;
   const left = aborted && options.signal?.reason === LEAVING;
-  let how: FailureKind = "failed";
+  let how: Broken = "failed";
   if (left) how = "left";
   else if (asked || aborted) how = "stopped";
+  else if (gave) how = "gave";
   log.tx(() => finish(blocks, start.run, start.events, failure, how));
   return { status: "ran", run: log.run(start.run.id) ?? start.run };
 }
@@ -128,14 +130,14 @@ function leftAlone(agent: Agent, blocks: Blocks): Batch | null {
 }
 
 // Runs the loop while a heartbeat keeps the lease alive. Returns why it failed, or null, and
-// whether the run was asked to stop through the log.
+// whether the run was asked to stop through the log, or gave way to the person.
 async function work(
   agent: Agent,
   start: Started,
   blocks: Blocks,
   signal: AbortSignal | undefined,
   leaseMs: number,
-): Promise<{ failure: Failure | null; asked: boolean }> {
+): Promise<{ failure: Failure | null; asked: boolean; gave: boolean }> {
   const { log, loop } = blocks;
   const { run } = start;
   // The loop's own signal: it stops when the caller asks, and when another wake has taken the agent.
@@ -167,6 +169,7 @@ async function work(
   // far, for whoever is watching, and finds there a person's request to stop. Both work from any
   // process, because neither needs the run in hand.
   let asked = false;
+  let gave = false;
   let written = "";
   let kept = "";
   let thought = "";
@@ -216,6 +219,22 @@ async function work(
       check,
       events: start.events,
       newSession: start.batch.newSession,
+      resumes: start.batch.resumes === true,
+      interrupts: start.batch.resumes !== true && blocks.inbox.paused(run).length > 0,
+      giveWay: () => {
+        // A stop asked for a moment ago comes before whatever they wrote after it.
+        look();
+        check();
+        // A bounded check is short, and one customer's session waits for no other's.
+        if (monitorId || agent.isolation) return false;
+        const next = log.nextInput(run.agentId);
+        const wrote = next?.type === "message" || next?.type === "answer";
+        if (!wrote || next.attempts > 0) return false;
+        // Recorded where the work stands, so that the next run of it knows it was not finished.
+        emit(log, run, start.events[0], { kind: "step", type: "gave_way", payload: null }, check);
+        gave = true;
+        return true;
+      },
       history,
       emit: (event) => {
         const stored = emit(log, run, start.events[0], event, check);
@@ -245,12 +264,13 @@ async function work(
       },
       signal: stop.signal,
     });
-    return { failure: null, asked };
+    return { failure: null, asked, gave };
   } catch (error) {
     // Broken off with nothing to answer, it leaves the conversation as it was: nothing failed.
-    if (start.events.length === 0 && stop.signal.aborted) return { failure: null, asked };
+    if (start.events.length === 0 && stop.signal.aborted) return { failure: null, asked, gave };
     const { later } = (error ?? {}) as Partial<Passing>;
-    return { failure: { error: error instanceof Error ? error.message : String(error), later }, asked };
+    const failure = { error: error instanceof Error ? error.message : String(error), later };
+    return { failure, asked, gave };
   } finally {
     clearInterval(heartbeat);
     clearInterval(looking);
@@ -289,7 +309,7 @@ function finish(
   run: Run,
   events: readonly Event[],
   failure: Failure | null,
-  how: FailureKind,
+  how: Broken,
 ): void {
   const { log, inbox } = blocks;
   if (!isOpen(log, run.id)) {
@@ -298,7 +318,11 @@ function finish(
   }
   const monitorId = events[0]?.monitorId;
   const closed = monitorId !== undefined && !log.activeMonitor(monitorId);
-  if (failure === null || closed) {
+  if (how === "gave" && failure === null) {
+    // The person is heard first. What woke this run waits in the inbox, to go on from here.
+    inbox.release(events, null);
+    log.endRun(run.id, outcomeOf(log.events({ agentId: run.agentId, runId: run.id, kind: "out" })));
+  } else if (failure === null || closed) {
     inbox.done(events);
     if (!closed && events.length > 0) inbox.finishWork(run);
     log.endRun(run.id, outcomeOf(log.events({ agentId: run.agentId, runId: run.id, kind: "out" })));
@@ -309,10 +333,13 @@ function finish(
   } else if (how === "stopped") {
     // Stopped on purpose: the person saw what woke the run, so it is not tried again. The stop is
     // recorded in the conversation too, so that the agent later knows it was told to leave this.
-    inbox.done(events);
+    // Work of this conversation that had given way to the person is stopped with it.
+    const waiting = inbox.paused(run);
+    inbox.done([...events, ...waiting]);
     inbox.finishWork(run, "The work was stopped.");
     const where = { agentId: run.agentId, sessionId: run.sessionId, runId: run.id };
-    log.append({ ...where, kind: "step", type: "stopped", payload: null });
+    const payload = waiting.length > 0 ? { work: true } : null;
+    log.append({ ...where, kind: "step", type: "stopped", payload });
     log.endRun(run.id, "stopped");
   } else {
     // The failure is part of the conversation too: whoever follows it sees why nothing came.

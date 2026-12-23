@@ -158,6 +158,37 @@ function unaskedOf(unasked: Unasked, several: boolean): string {
   return `In the last 24 hours you wrote to them ${often}, ${last}.${unseen}`;
 }
 
+/**
+ * What an agent is told after words of the person that came while it was at work, and `again` after
+ * each round of calls until it answers. It always stands last: further up, a model that has the work
+ * in hand goes on with it, and the answer comes at its end or never.
+ */
+export function waitsOn(event: Event): string {
+  if ((event.payload as { again?: true } | null)?.again === true) {
+    return "[From Iris, not from the person. They still wait for your answer: as soon as you have it, " +
+      "give it and end there. None of the other work before that.]";
+  }
+  return "[From Iris, not from the person. They wrote this while you were at work. Answer it before " +
+    "anything else, and end there: your answer reaches them only when you end. The work is kept as it " +
+    "stands, and you are brought back to it right after.]";
+}
+
+/** What it is told when the person stopped it there: the work that waited is stopped as well. */
+export const STOPPED_WITH_WORK =
+  "[The person stopped you here. What they had just asked is off, and so is the work you had left to " +
+  "answer it: take neither up again unless they ask for it from now on.]";
+
+/** What it is told when it is brought back to that work. Of a timer's or of news, nobody hears the end. */
+export function resumedOn(event: Event): string {
+  const unheard = (event.payload as { unheard?: true } | null)?.unheard === true;
+  const how = " Nobody is waiting for a reply to it: if the person needs to hear something, " +
+    "use the send tool.";
+  return "[From Iris, not from the person. They have been answered. Go on now with the work you " +
+    "stopped to hear them, from where it stands, and mind what they have said since: where that " +
+    `changes the work, follow it.${unheard ? how : ""} If they told you to leave it, or none of it ` +
+    "is left to do, end without writing.]";
+}
+
 /** What stands in place of a conversation that was summed up: why its beginning is a summary. */
 export function summedOn(event: Event): string {
   return [

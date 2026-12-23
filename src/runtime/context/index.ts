@@ -21,6 +21,7 @@ import type { Question, Summary, ToolCall, ToolResult, Turn } from "../types.ts"
 import { lastSaid, saidBefore } from "./said.ts";
 import { systemOf } from "./system.ts";
 import { memoryOf, rulesOf, summedOn, textOf, whereOf } from "./told.ts";
+import { resumedOn, STOPPED_WITH_WORK, waitsOn } from "./told.ts";
 
 /** What the model is told about a call that never got a result. */
 export const UNFINISHED =
@@ -166,7 +167,10 @@ function turnsOf(events: readonly Event[], compact: boolean): Turn[] {
       hear(turns, "[Iris: result of the exact portal submission approved by the person. Verify the receipt.]\n" + result.output);
     } else if (event.type === "stopped") {
       settle(UNFINISHED);
-      hear(turns, STOPPED);
+      hear(turns, (event.payload as { work?: true } | null)?.work ? STOPPED_WITH_WORK : STOPPED);
+    } else if (event.type === "work_waits" || event.type === "resumed") {
+      settle(UNFINISHED);
+      hear(turns, event.type === "resumed" ? resumedOn(event) : waitsOn(event));
     } else if (event.type === "summary") {
       // The conversation starts again here. The model is shown that it was asked for a summary,
       // and the summary as its own answer: no earlier turn comes with it, and none is needed.

@@ -13,6 +13,8 @@ What does not work yet, or works with a limit, is written here.
   leaves them out leaves the agent without them. Permissions still hold: they are code.
 - Iris does not check what you wrote there. A mark it does not know stays as written.
 - A run in flight keeps the system text it began with.
+- An agent with a `system.md` does not get what is added later to the text Iris comes with: you
+  add it by hand.
 
 **The observer**
 
@@ -81,6 +83,8 @@ What does not work yet, or works with a limit, is written here.
   refuse together.
 - `iris send <name> yes` immediately approves: to read the request first there is `iris
   agents`.
+- With more than one question open in a conversation, a yes in words approves nothing, because it
+  may be for the other: the agent asks again. A yes chosen on the request itself counts at once.
 
 **Conversations and memory**
 
@@ -138,9 +142,10 @@ What does not work yet, or works with a limit, is written here.
 - Timers and news enter a conversation that already exists. With many controls that
   grows quickly and is summed up more often: even your words end up in the summary
   before.
-- As long as your question is open, timers and news of that conversation are waiting.
-  With everything in the general, a question without answer also stops the background
-  work, until your next message.
+- While a call waits for your yes, the timers and news of that conversation wait too, until
+  your next message. A letter from another agent waits behind any question open for you.
+- Woken by a timer or a program, an agent reaches you only with `send`. A report it writes as its
+  last words instead stays in the log.
 - Delete a conversation also erases the timers set there, the timers included.
 - The general conversation is the first one you wrote, and you don't choose.
 - A control born before this rule does not know where it was born: its news enters the
@@ -201,11 +206,16 @@ What does not work yet, or works with a limit, is written here.
   immediately receives the notice and can try again. Expected outcomes fall.
 
 - A run doesn't have a roof. A model that turns around goes on until you stop it, and
-  spends on every lap. Meanwhile, that agent feels nothing else: your messages, timers
-  and news are waiting for it to end.
+  spends on every lap. Meanwhile timers and news wait for it to end.
+- What you write while an agent works is heard between two steps, not in the middle of one: a
+  command that lasts minutes ends first.
+- Some work does not pause for you: a job from another agent, a check with a deadline, a draft
+  assignment, a customer's isolated session. What you write waits for its end.
+- A line typed in `iris chat` while the agent works is sent when it has finished. The full screen,
+  Telegram, another device and `iris send` send it at once.
 - A run stops from the terminal, with Esc in the full screen or Ctrl-C in `iris chat`,
-  and from Telegram with `/stop`. Everything else you write there awaits his turn as the
-  rest.
+  and from Telegram with `/stop`. While the agent answers you, that stops the paused work too. The
+  agent is told to leave both: a model can still take one up again at your next message.
 - One process keeps the agents on. A badly written search in the `search` tool can stop
   all of them until you use Iris again.
 - The hearth keeps the environment with which it started: a variable changed after it
@@ -330,6 +340,8 @@ What does not work yet, or works with a limit, is written here.
   VPN's address when it is installed and when it connects: one turned on later is known after the next
   time at home, or typed by hand. With the app closed nothing arrives: there are no notifications,
   and the list shows what was said when you open it again.
+- Work paused to answer you is not marked in the chat: its first part ends there, and it goes on below
+  the answer.
 - The chat is text only, and shows one conversation for each agent, the general one. Another, opened at
   the terminal or held by a second channel, is not shown: the agent reaches it through its memory and
   its search.

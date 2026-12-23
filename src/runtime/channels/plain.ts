@@ -55,8 +55,11 @@ export function plain(write: (text: string) => void): (piece: Shown) => void {
       case "unsummed":
         write(`  (the conversation is long, and could not be summed up: ${piece.reason})\n`);
         break;
+      case "paused":
+        write("  (work paused to answer you: it goes on afterwards)\n");
+        break;
       case "stopped":
-        write("  (stopped)\n");
+        write(piece.work ? "  (stopped, with the work that was paused)\n" : "  (stopped)\n");
         break;
       case "again":
         write(`  (the model is asked again: ${piece.reason})\n`);

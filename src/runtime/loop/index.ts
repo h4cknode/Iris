@@ -4,7 +4,8 @@
  *
  * Nothing counts the rounds: a run lasts as long as its work, a minute or a day. An agent left
  * alone for days must finish what it began, not wait at a number for someone to say "go on".
- * What ends a run that will not end is its person, who can stop it at any moment.
+ * What ends a run that will not end is its person, who can stop it at any moment. When they write
+ * meanwhile the run gives way between two steps: they are answered, and then the work goes on.
  *
  * A reply answers a person: it is delivered when a message of theirs woke the agent. Woken by
  * anything else, a timer say, the agent works quietly. What it writes at the end stays in the
@@ -146,6 +147,10 @@ export function createLoop(parts: LoopParts): Loop {
       return;
     }
     if (parts.draftConnector) recoverSubmissions(input, origin);
+    if (input.resumes) {
+      const unheard = woke === undefined && letter === undefined;
+      emit({ kind: "step", type: "resumed", payload: unheard ? { unheard } : null });
+    }
     if (context.build({ agent: input.agent, events: input.history() }).turns.at(-1)?.role === "assistant") {
       // What woke this run was already heard by an earlier one, which answered: nothing is new.
       return;
@@ -190,6 +195,10 @@ export function createLoop(parts: LoopParts): Loop {
       });
       if (prepared) return;
     }
+    // Heard in the middle of other work, they are answered and no more. It is said last, after all
+    // this run is told, and again after every round. A yes to calls takes up the work that waited for it.
+    const aside = input.interrupts && granted.length === 0;
+    if (aside) emit({ kind: "step", type: "work_waits", payload: null });
     const answering = input.events.some((event) => event.type === "message");
     for (;;) {
       input.check();
@@ -302,6 +311,11 @@ export function createLoop(parts: LoopParts): Loop {
           out("question", requestFor(waiting));
         }
       } else {
+        // They have their full answer. Work done from here on would end in a report nobody receives.
+        if (aside && answered()) return;
+        // The person wrote meanwhile: they are heard now. A job is its giver's, and is finished first.
+        const mine = !privateJob && parts.job !== true && !parts.draftConnector;
+        if (!asked && mine && input.giveWay()) return;
         // Every call has its result. With one still waiting for a yes the conversation is not
         // summed up: the call must find its place when the yes comes.
         await sumUpWhenLong(reply, turns, !asked);
@@ -310,6 +324,7 @@ export function createLoop(parts: LoopParts): Loop {
         // A run never waits for a person: the answer starts the next one, in this conversation.
         return;
       }
+      if (aside) emit({ kind: "step", type: "work_waits", payload: { again: true } });
     }
 
     function answered(): boolean {

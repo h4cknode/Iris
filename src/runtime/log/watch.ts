@@ -41,7 +41,7 @@ export type WatchTimer = {
   id: string; agent_id: string; text: string; due_at: string; again: string | null; paused_at: string | null;
 };
 
-/** Whether an incoming event was taken up, by its place in the log. */
+/** Whether an incoming event was taken up, or a question answered, by its place in the log. */
 export type WatchState = { seq: number; state: string | null };
 
 /** The read-only window: every method is a reading, and `close` gives the file back. */
@@ -53,7 +53,7 @@ export type Watch = {
   rows(after: number, limit: number): WatchRow[];
   /** The row at one place, with its payload whole, or null. */
   row(seq: number): WatchRow | null;
-  /** The state of every incoming event after place `after`. */
+  /** The state of every incoming event and every question after place `after`. */
   states(after: number): WatchState[];
   /** Every run started at or after `since`, and every run still open. */
   runs(since: string): WatchRun[];
@@ -99,7 +99,7 @@ export function openWatch(path: string): Watch {
   );
   const row = db.query<WatchRow, [number]>(`SELECT ${ROW} FROM events WHERE seq = ?`);
   const states = db.query<WatchState, [number]>(
-    "SELECT seq, state FROM events WHERE kind = 'in' AND seq > ?",
+    "SELECT seq, state FROM events WHERE seq > ? AND (kind = 'in' OR (kind = 'out' AND type = 'question'))",
   );
   const runs = db.query<WatchRun, [string]>(
     "SELECT id, agent_id, session_id, started_at, ended_at, outcome, error FROM runs "

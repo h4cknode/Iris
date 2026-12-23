@@ -10,11 +10,11 @@ export const RANGES = { "1h": HOUR, "6h": 6 * HOUR, "24h": DAY, "7d": 7 * DAY };
 /** Which group a kind of operation is filtered and coloured by. */
 export const GROUP = {
   shell: "cmd", tool: "tool", message_in: "msg", message_out: "msg", mail_in: "msg", question: "ask",
-  timer: "timer", news: "news", said: "note", summary: "note", failure: "fail", stop: "fail",
+  timer: "timer", news: "news", said: "note", summary: "note", pause: "note", failure: "fail", stop: "fail",
 };
 
 const INCOMING = new Set(["message_in", "mail_in", "timer", "news"]);
-const TALK = new Set(["message_in", "message_out", "question"]);
+const OPEN = new Set(["pending", "claimed"]);
 
 /** The run an operation is shown under: its run, or itself while no run has taken it up. */
 export const runKey = (op) => op.run || `alone:${op.id}`;
@@ -64,7 +64,8 @@ export function gist(text, most = 140) {
 
 /** What an operation is, in a few words, for a title or a search. */
 export function titleOf(op) {
-  if (op.kind === "stop") return "Stopped by user";
+  if (op.kind === "stop") return `Stopped by user${op.paused ? ", with the work that was paused" : ""}`;
+  if (op.kind === "pause") return "Work paused to answer you";
   if (op.kind === "summary") return "Conversation summarized";
   const words = gist(op.text) || "(no text)";
   return op.kind === "news" && op.from ? `${op.from}: ${words}` : words;
@@ -78,28 +79,31 @@ function base() {
   const ops = [...state.ops.values()].sort((a, b) => b.seq - a.seq || (a.id < b.id ? 1 : -1));
   const runs = new Map();
   const retried = new Map();
-  const lastTalk = new Map();
+  const paused = new Set();
   for (const op of ops) {
     const key = runKey(op);
     const run = runs.get(key) ?? { key, agent: op.agent, ops: [] };
     run.ops.push(op);
     runs.set(key, run);
+    if (op.kind === "pause") paused.add(key);
     for (const other of op.woke ?? []) if (other !== op.run) retried.set(other, op);
-    if (TALK.has(op.kind) && op.session !== null && !lastTalk.has(op.session)) lastTalk.set(op.session, op);
   }
-  // A question waits for the person while nothing was said after it in its conversation.
-  const asking = new Set([...lastTalk.values()].filter((op) => op.kind === "question").map((op) => op.id));
-  for (const run of runs.values()) finish(run, retried, asking);
+  // A question waits for the person until they answer it, whatever the agent says there meanwhile.
+  const open = ops.filter((op) => op.kind === "question" && OPEN.has(op.state));
+  const asking = new Set(open.map((op) => op.id));
+  for (const run of runs.values()) finish(run, retried, asking, paused);
   kept = { version: state.version, base: { ops, runs, asking } };
   return kept.base;
 }
 
-function finish(run, retried, asking) {
+function finish(run, retried, asking, paused) {
   const row = state.runs.get(run.key);
   const first = run.ops.at(-1);
   const woke = run.ops.findLast((op) => INCOMING.has(op.kind)) ?? retried.get(run.key);
   run.woke = woke ?? first;
-  run.retry = woke !== undefined && runKey(woke) !== run.key;
+  // Taken up before by another run: one that failed, or one that paused to answer the person.
+  const before = woke?.woke?.[woke.woke.indexOf(run.key) - 1];
+  run.again = before === undefined ? "" : paused.has(before) ? "resumed" : "retry";
   run.title = titleOf(run.woke);
   run.start = row?.start ?? first.t;
   run.end = row === undefined ? (run.ops[0].ended ?? run.ops[0].t) : row.end;
@@ -111,14 +115,14 @@ function finish(run, retried, asking) {
   const spoke = run.ops.some((op) => op.kind === "message_out" || op.kind === "question");
   const whole = (op) => op.kind !== "shell" && op.kind !== "tool" && failed(op);
   const broke = row?.outcome === "error" || run.ops.some(whole);
-  const queued = row === undefined && (first.state === "pending" || first.state === "claimed");
+  const queued = row === undefined && OPEN.has(first.state);
   if (run.open) run.status = "on";
   else if (run.ops.some((op) => asking.has(op.id))) run.status = "wait";
   else if (broke) run.status = "ko";
   else if (queued) run.status = "queued";
   // Quiet: a timer or a program woke the agent, and it found nothing to say.
   else if (!spoke && (run.woke.kind === "timer" || run.woke.kind === "news")) run.status = "quiet";
-  else run.status = "ok";
+  else run.status = paused.has(run.key) ? "paused" : "ok";
 }
 
 /** The period shown, as two moments. */

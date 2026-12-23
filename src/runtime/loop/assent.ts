@@ -65,7 +65,9 @@ export async function heard(
     if (question === undefined || asked === undefined || asked.explicit) continue;
     if (asked.calls === undefined && proposal?.is(question) !== true) continue;
     input.check();
-    const yes = await assents(model, asked.text, said.text, input.signal);
+    // With another question open too, words sent to neither may answer that one: they are no leave.
+    const sure = event.replyTo !== null || opened(history, event).length === 1;
+    const yes = sure && await assents(model, asked.text, said.text, input.signal);
     const leave = { request: question.id, reply: event.id, yes };
     emit({ kind: "step", type: "assent", payload: leave });
     read.push(leave);
@@ -78,6 +80,16 @@ export async function heard(
     }
   }
   return read;
+}
+
+// The questions still open when a message arrived: nobody had written since they were asked.
+function opened(history: readonly Event[], event: Event): Event[] {
+  const before = history.filter((each) => each.seq < event.seq);
+  const wrote = before.findLast((each) => each.kind === "in" && each.replyTo === null &&
+    (each.type === "message" || each.type === "answer"));
+  const answers = new Set(before.flatMap((each) => each.kind === "in" ? each.replyTo ?? [] : []));
+  return before.filter((each) => each.kind === "out" && each.type === "question" &&
+    each.seq > (wrote?.seq ?? 0) && !answers.has(each.id));
 }
 
 // The question a message is the first thing to arrive after, in its conversation.
