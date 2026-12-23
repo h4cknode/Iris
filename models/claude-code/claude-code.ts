@@ -27,6 +27,9 @@ const provider = "claude-code";
 const BOUND = /The block is bound to a different conversation/;
 const LOOSE_BETA = "thinking-binding-controls-2026-08-01";
 const LOOSE = { block_binding: { prefix_mismatch_behavior: "drop_block" } };
+// How long the service is asked to keep at hand what it reads, counted from the moment it is asked:
+// a person writes to an agent that is always on minutes apart, more often than seconds.
+const KEPT = { ttl: "1h", ms: 60 * 60_000 } as const;
 // What a model says that does not think this way, and one that knows nothing of dropping a block.
 const UNTHINKING = /adaptive thinking is not supported on this model|thinking.*display|display.*thinking/i;
 const UNKNOWN = /Extra inputs are not permitted/;
@@ -147,6 +150,7 @@ async function model(): Promise<void> {
     const betas = ["claude-code-20250219", "oauth-2025-04-20", ...(loose ? [LOOSE_BETA] : [])];
     const how = { type: "adaptive" as const, ...(thinking && { display: "summarized" as const }) };
     try {
+      const keptUntil = new Date(Date.now() + KEPT.ms).toISOString();
       const client = new Anthropic({
         authToken: auth.access, maxRetries: 0,
         baseURL: process.env.ANTHROPIC_BASE_URL,
@@ -159,12 +163,11 @@ async function model(): Promise<void> {
         ...(effort && { output_config: { effort } }),
         ...((thinking || loose) && { thinking: { ...how, ...(loose && LOOSE) } }),
         // The system text is cached on its own, and the growing conversation after it: without
-        // this a long conversation is read again at full price on every request. Kept an hour:
-        // a person writes to an agent that is always on minutes apart, more often than seconds.
-        cache_control: { type: "ephemeral", ttl: "1h" },
+        // this a long conversation is read again at full price on every request.
+        cache_control: { type: "ephemeral", ttl: KEPT.ttl },
         system: [
           { type: "text", text: "You are Claude Code, Anthropic's official CLI for Claude." },
-          { type: "text", text: asked.system, cache_control: { type: "ephemeral", ttl: "1h" } },
+          { type: "text", text: asked.system, cache_control: { type: "ephemeral", ttl: KEPT.ttl } },
         ],
         tools: asked.tools.map(tool => ({
           name: names.get(tool.name)!, description: tool.description,
@@ -194,7 +197,7 @@ async function model(): Promise<void> {
       const native: Native = { provider, data: answer.content, ...(loose && { loose }) };
       const reply: ModelReply = {
         text: answer.content.flatMap(block => block.type === "text" ? [block.text] : []).join(""),
-        calls, stop, native, model: answer.model,
+        calls, stop, native, keptUntil, model: answer.model,
         usage: { input: answer.usage.input_tokens, output: answer.usage.output_tokens,
           cacheRead: answer.usage.cache_read_input_tokens ?? 0, cacheWrite: answer.usage.cache_creation_input_tokens ?? 0 },
       };

@@ -7,7 +7,7 @@ import { join } from "node:path";
 // came and it may in a while, 74 when one broke off, 1 for a fault of the request. The real programs,
 // against a loopback service that answers as it is told. No account, no key, no network.
 type Answer = (cut: () => void) => Response;
-type Sent = { headers: Headers; body: Record<string, any> };
+type Sent = { headers: Headers; body: Record<string, any>; at: number };
 
 const FIRST = [{ role: "user", text: "hello" }];
 const CLAUDE = ["anthropic", "claude-code"];
@@ -19,7 +19,8 @@ async function ask(program: string, answers: Answer[], turns: unknown = FIRST, m
   const server = Bun.serve({
     hostname: "127.0.0.1", port: 0,
     async fetch(request) {
-      sent.push({ headers: request.headers, body: await request.json() as Sent["body"] });
+      const at = Date.now();
+      sent.push({ headers: request.headers, body: await request.json() as Sent["body"], at });
       const cut = (): void => void server.stop(true);
       return answers[sent.length - 1]?.(cut) ?? new Response("nothing more was planned", { status: 418 });
     },
@@ -79,6 +80,8 @@ const whole = [
   { type: "message_stop" },
 ];
 const overloaded = { type: "error", error: { type: "overloaded_error", message: "Overloaded" } };
+const bound = refuse(400, "invalid_request_error", "messages.1.content.0: Invalid `signature` in " +
+  "`thinking` block. The block is bound to a different conversation. Remove the block.");
 
 test("Claude: a service that does not answer now is told apart from a request at fault", async () => {
   await Promise.all(CLAUDE.map(async (program) => {
@@ -109,8 +112,6 @@ test("Claude: a reply that broke off after it had begun is told apart from one t
 }, 30_000);
 
 test("Claude: a conversation whose tools changed goes on, without the reasoning tied to them", async () => {
-  const bound = refuse(400, "invalid_request_error", "messages.1.content.0: Invalid `signature` in " +
-    "`thinking` block. The block is bound to a different conversation. Remove the block.");
   const drop = { type: "adaptive", block_binding: { prefix_mismatch_behavior: "drop_block" } };
   const beta = "thinking-binding-controls-2026-08-01";
   await Promise.all(CLAUDE.map(async (program) => {
@@ -135,6 +136,19 @@ test("Claude: a conversation whose tools changed goes on, without the reasoning 
     expect(other).toMatchObject({ code: 0 });
     expect(other.sent[1]!.body.thinking).toBeUndefined();
     expect(other.reply.native).not.toHaveProperty("loose");
+  }));
+}, 30_000);
+
+test("Claude: a reply says until when its service keeps what it read, from when it was asked", async () => {
+  const kept = { anthropic: { minutes: 5, ttl: undefined }, "claude-code": { minutes: 60, ttl: "1h" } };
+  await Promise.all(Object.entries(kept).map(async ([program, { minutes, ttl }]) => {
+    const { sent, reply } = await ask(program, [bound, stream(whole)]);
+    const { cache_control: conversation, system } = sent[1]!.body;
+    for (const asked of [conversation, system.at(-1).cache_control]) expect(asked.ttl).toBe(ttl);
+    // Asked twice: it counts from the request that was answered, and not from the end of its reply.
+    const asked = Date.parse(reply.keptUntil) - minutes * 60_000;
+    expect(asked).toBeGreaterThanOrEqual(sent[0]!.at);
+    expect(asked).toBeLessThanOrEqual(sent[1]!.at);
   }));
 }, 30_000);
 

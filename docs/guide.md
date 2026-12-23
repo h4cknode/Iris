@@ -45,7 +45,10 @@ Enable Read and Search in **Settings → Assigned tools** for this exercise.
 > for each answer. If something is missing, say so. Don’t edit either file.
 
 The composer starts at two rows and grows as you type. Under it you’ll see the Git branch of the folder
-where you launched Iris and how close the conversation is to its summarization threshold.
+where you launched Iris and how close the conversation is to its summarization threshold. With
+Claude, a long conversation is also summed up some time after you stop writing, minutes with an API
+key and an hour with a plan, so that coming back to it costs little. The last things said stay word
+for word, and everything stays in the log.
 
 ## Watch what the agents do
 

@@ -37,9 +37,9 @@ for laying out diagrams in terminal cells.
 - `src/runtime/cycle.ts` is the wake → run → sleep logic. It receives the blocks as
   arguments and imports only `src/runtime/types.ts`.
 - `src/runtime/hearth.ts` keeps the agents awake: it fires due timers and wakes whoever
-  has work. Like `cycle.ts` it receives what it needs as arguments. Processes
-  never message one another: what one needs of another is in the log, and the
-  hearth notices a write by another process within a tenth of a second.
+  has work, or was left alone with a long conversation. Like `cycle.ts` it receives what
+  it needs as arguments. Processes never message one another: what one needs of another is
+  in the log, and the hearth notices a write by another process within a tenth of a second.
 - `src/runtime/place.ts` is the place of whoever keeps the agents awake: a file that
   names its holder and is renewed while the holder lives. Beside it a minder
   says that it lights the keeper again whenever it leaves (`.minder`), and a
@@ -206,10 +206,16 @@ for laying out diagrams in terminal cells.
   model itself, with an ordinary request, in `src/loop/`: nothing in it may
   belong to one provider, because any provider must be able to do it. It is
   recorded as a `summary` step, and `src/context/` starts the conversation
-  there. The log never loses a row for it. It happens only right after a reply
-  whose tools are done, never while a call waits for the person's yes. What it
-  asks for serves every trade, like the system text, and keeps the person's
-  requests and rules nearly word for word.
+  there. The log never loses a row for it. It happens right after a reply
+  whose tools are done, or once the person has gone quiet in a conversation
+  already long (`quiet.ts`), just before its service lets go of it: a run with no
+  event, tried once, that gives way to whoever writes. How long a service keeps what it
+  read is its provider's to say, with each reply (`keptUntil`): the core holds no time of a
+  service, and does nothing for one that does not say. Never while a call or a
+  question waits for the person. What it asks for serves every trade, like the
+  system text, and keeps the person's requests and rules nearly word for word.
+  What was said last is kept beside it word for word (`src/runtime/context/said.ts`),
+  by code: a model asked to copy words changes them.
 - A run has no limit of rounds: the loop goes on until the model asks for no
   more tools, asks the person, or is stopped by them. Do not add a count: a job
   cut at a number waits for a person who may be away for days. The agent is

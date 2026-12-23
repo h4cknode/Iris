@@ -278,6 +278,10 @@ program with each request (`settings`), and a program keeps to what its service 
 - **A provider says whether its models take pictures** (`"sees": true`). Its program then
   finds, in a tool's result, the files to show (`pictures`: a path and a type), and sends them
   in its service's own form. One that does not say so is never handed a picture.
+- **A provider says until when its service keeps at hand what it has just read** (`keptUntil` in its
+  reply, a moment such as `2026-05-04T09:31:00.000Z`). A long conversation that falls quiet is
+  [summed up](architecture.md#compaction) a minute before. With one that does not say so, that
+  happens only at the agent's context limit.
 - **Each agent has its own model.** Choose from those available. If you don't choose,
   use what Iris started with.
 - **Credentials remain in the** program, in the extension folder: they do not pass from

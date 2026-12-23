@@ -22,6 +22,9 @@ import type { ModelReply, ModelStop, Seen, ToolSpec, Turn } from "../../src/runt
 const PROVIDER = "anthropic";
 // Streaming has no request timeout to stay under, so the model gets room to finish.
 const MAX_TOKENS = 64_000;
+// How long the service keeps at hand what it reads when it is asked to as below (`ephemeral`),
+// counted from the moment it is asked.
+const KEPT_MS = 5 * 60_000;
 const EFFORT = "medium";
 const EFFORTS = ["low", "medium", "high", "xhigh", "max"] as const;
 const FALLBACK_BETA = "server-side-fallback-2026-07-01";
@@ -73,6 +76,7 @@ async function model(): Promise<void> {
   const last = asked.turns.findLast((turn) => turn.role === "assistant")?.native as Native | undefined;
   let loose = last?.provider === PROVIDER && last.loose === true;
   for (let first = true; ; first = false) {
+    const keptUntil = new Date(Date.now() + KEPT_MS).toISOString();
     const stream = client.beta.messages.stream({
       model: asked.model,
       max_tokens: typeof most === "number" && most > 0 ? most : MAX_TOKENS,
@@ -91,7 +95,7 @@ async function model(): Promise<void> {
     stream.once("streamEvent", () => came = "reply");
     stream.on("text", (text) => say({ text }));
     try {
-      say({ reply: replyOf(await stream.finalMessage(), loose) });
+      say({ reply: { ...replyOf(await stream.finalMessage(), loose), keptUntil } });
       return;
     } catch (error) {
       if (!first || !(loose ? UNKNOWN : BOUND).test(String(error))) {

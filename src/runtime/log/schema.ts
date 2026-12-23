@@ -6,7 +6,7 @@ import type { Agent, Event, EventKind, EventState, Profile, Reach, Run, RunOutco
 import type { Timer } from "../types.ts";
 
 /** How long a new agent's conversations may grow, in tokens: the usual one, which the loop names too. */
-export const NEW_CONTEXT = 100_000;
+export const NEW_CONTEXT = 90_000;
 
 /**
  * Every schema change, in order. Never edit a shipped entry: append a new one. The log stores the

@@ -20,6 +20,7 @@ import { IdentityEditor } from "./identity.tsx";
 import { Picker } from "./input.tsx";
 import { confirmation, moved, windowOf } from "./keys.ts";
 import type { Choice } from "./keys.ts";
+import { lastWoken } from "./last_run.ts";
 import { EDGE, Heading, LABEL, Status } from "./layout.tsx";
 import type { Hint } from "./layout.tsx";
 import { NewAgentForm } from "./new_agent.tsx";
@@ -214,7 +215,7 @@ export function Agents(props: AgentsProps): ReactElement {
   // Asked for every agent, every second: only its newest run, and the steps of one in flight, or
   // of one that failed, which say when it is tried again.
   const found = agents.map((agent) => {
-    const [last] = iris.runs(agent.id, 1);
+    const last = lastWoken(iris, agent.id);
     const open = last !== undefined && (last.endedAt === null || last.outcome === "error");
     // By conversation too, so that the log reads them from the end of it and stops there.
     const where = open ? { agentId: agent.id, sessionId: last.sessionId, runId: last.id } : null;

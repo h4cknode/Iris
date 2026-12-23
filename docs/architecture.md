@@ -288,32 +288,42 @@ result, and then so as long as it is finished.
 `loop/` · `context/`
 
 At each message the model reads all the conversation: the more it grows, the more it
-costs. When the conversation exceeds the agent’s **context limit**, the agent summarizes it and starts
-from the summary.
+costs. When the conversation exceeds the agent’s **context limit**, or falls quiet when it is already
+long, the agent summarizes it and starts from the summary.
 
-- **When.** Immediately after an answer, to finished tool. You already have your answer,
-  and reread the conversation at that time costs much less.
+- **When it passes the limit.** Immediately after an answer, once every tool has its result. You
+  already have your answer, and rereading the conversation at that time costs much less.
+- **When it falls quiet.** A model’s service keeps what it has just read at hand for a while: five
+  minutes, or an hour. After that, your next message pays for the whole conversation again. The
+  provider says until when with each reply, and an agent left alone sums the conversation up a
+  minute before, if it has gained at least a third of the limit, and 20,000 tokens, since it began
+  or since its last summary. It happens in a run that no event woke. If something arrives
+  meanwhile, that run gives way to it and the conversation stays whole. It is tried once, and only
+  in a conversation that you opened.
 - **How.** The loop asks for the summary to the model with a normal call: it works with
   any provider. The summary is an extra line in the event log, which you can read with
   `/log`.
 - **What it holds.** Up to 1,500 words: the demands of the person and his rules almost
   word by word, at what point is the work and what it serves to continue, what did not
-  work, what is open, what has already told you and the last exchange. He says from whom
+  work, what is open and what has already told you. He says from whom
   every request came, and he combines a summary before the new one.
-- **What the model sees next.** The summary and what comes next. His memory is shown
-  again.
+- **What was said last stays word for word.** Beside the summary the log keeps the last things you
+  and the agent said, up to 12,000 characters. No model writes them again.
+- **What the model sees next.** The summary, what was said last and what comes next. His memory is
+  shown again.
 - **Nothing is lost.** The log keeps each line as before, and the agent is looking for
   exact words when they need it.
 - **Even half a long job.** Between one tool turn and the other: the run continues from
   the summary, without anyone telling it.
 - **Never with a pending request.** As long as a command waits for your yes the
-  conversation remains full.
+  conversation remains full. One that falls quiet with a question open for you does too.
 - **If the summary fails**, the conversation remains as it is, the reason is written in
   the event log and said in the conversation, and it is retried after the next answer.
 - **Not repeating.** After a summary, one more is done only when enough has been added
   to the conversation.
 
-**The context limit belongs to the agent.** 100,000 tokens, if you do not change it. It is
+**The context limit belongs to the agent.** 90,000 tokens for a new one, if you do not change it:
+the request for the summary then stays under 100,000, past which a service may ask a higher price. It is
 regulated by the conversation with `/context`, a bar from 20,000 up, or with `iris
 context <name>`. Lower costs less to every message; higher keeps more conversation word
 for word. It does not exceed four-fifths of what the model reads at once: with today's
@@ -593,7 +603,8 @@ windows: they write what comes and show what is there.
   terminal. Turns it off only `iris down`. If the code has changed, it is turned off and
   turned on itself.
 - **Makes a spin per second**: triggers expired timers, wakes up agents who have
-  something to do, listens to channels and delivers what is waiting for.
+  something to do, listens to channels and delivers what is waiting for. An agent left alone with
+  a long conversation is woken once to [sum it up](#compaction).
 - **It immediately notices** when an interface writes in the event log. Among the
   processes there is no message: what one has to know about the other is in the
   register.

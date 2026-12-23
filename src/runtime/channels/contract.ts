@@ -99,7 +99,10 @@ export type Terminal = {
   choose(id: string, tapped: Tapped): Promise<Run[]>;
   /** Send an offered follow-up only if its originating reply is still current. */
   sendSuggestion(text: string): Promise<Run[]> | null;
-  /** `open`, then `send` for each line until they end. Returns the runs that happened meanwhile. */
+  /**
+   * `open`, then `send` for each line until they end. Returns the runs that happened meanwhile. An
+   * agent that sums up by itself is not waited for: it gives way to the first line.
+   */
   chat(lines: Iterable<string> | AsyncIterable<string>): Promise<Run[]>;
   /**
    * Show what is new in the log, now. True while the agent has this conversation in hand: a run

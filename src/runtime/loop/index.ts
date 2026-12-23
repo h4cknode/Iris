@@ -24,7 +24,8 @@
  * A conversation that has grown past the agent's context is summed up by the model itself, with
  * an ordinary request, so that any provider can do it. That happens right after a reply and its
  * tools: nothing is half-said then, the person already has their answer, and a provider that
- * keeps the conversation ready to read charges little to read it once more.
+ * keeps the conversation ready to read charges little to read it once more. A run that nothing
+ * woke does only that: its person has gone quiet, and left a long conversation (`quiet.ts`).
  */
 import type { AgentLetter, Context, Deferred, Emitted, Loop, Memory, Message, Model } from "../types.ts";
 import type { ModelReply, ModelRequest, Outbox, Proposal, Question, RunInput, Summary } from "../types.ts";
@@ -32,10 +33,11 @@ import type { ToolCall, ToolResult, Tools, Turn } from "../types.ts";
 import { approved, heard } from "./assent.ts";
 import { cardOf, inWords } from "./card.ts";
 import { draftReview, preparedCall, recoverSubmissions, unconfirmed, wasPrepared } from "./draft.ts";
-import { contextFor, due, readFrom, sizeOf } from "./length.ts";
+import { due, limitOf, readFrom, sizeOf } from "./length.ts";
 import { TERMINAL, instructionsChanged, recollect, standing } from "./told.ts";
 
-export { CONTEXT, contextFor } from "./length.ts";
+export { CONTEXT, contextFor, limitOf } from "./length.ts";
+export { leftLong } from "./quiet.ts";
 
 /**
  * The blocks a loop works with. `memory`, when given, is shown to the agent before it works.
@@ -101,19 +103,9 @@ export function createLoop(parts: LoopParts): Loop {
         out("message", { text, ...(final ? { final: true } : {}) });
       }
     };
-    if (parts.draftConnector) recoverSubmissions(input, origin);
-    if (context.build({ agent: input.agent, events: input.history() }).turns.at(-1)?.role === "assistant") {
-      // What woke this run was already heard by an earlier one, which answered: nothing is new.
-      return;
-    }
-    // Summed up once it has grown past this. The agent's own setting, within what the model takes.
-    const limit = Math.min(input.agent.context, contextFor(model).most);
+    const limit = limitOf(input.agent, model);
     let failed = false;
-    const sumUp = async (reply: ModelReply, turns: readonly Turn[], unfinished: boolean): Promise<void> => {
-      const tokens = sizeOf(reply, turns);
-      if (failed || !due(tokens, limit, () => input.history())) {
-        return;
-      }
+    const sumUp = async (tokens: number, unfinished: boolean): Promise<void> => {
       // Said first, so that whoever watches the run knows what it is doing now.
       emit({ kind: "step", type: "summing", payload: { tokens } });
       const events = input.history();
@@ -136,13 +128,28 @@ export function createLoop(parts: LoopParts): Loop {
         return;
       }
       const { model: by, usage } = written;
-      const summary: Summary = { text, after: readFrom(events), tokens, unfinished, model: by, usage };
+      const said = context.lastSaid(events);
+      const summary: Summary = { text, said, after: readFrom(events), tokens, unfinished, model: by, usage };
       emit({ kind: "step", type: "summary", payload: summary });
       if (unfinished) {
         if (instructions) emit({ kind: "step", type: "instructions", payload: { text: instructions } });
         if (parts.memory) emit({ kind: "step", type: "memory", payload: { kept: parts.memory.recall(input.agent) } });
       }
     };
+    const sumUpWhenLong = async (reply: ModelReply, turns: readonly Turn[], unfinished: boolean) => {
+      const tokens = sizeOf(reply, turns);
+      if (!failed && due(tokens, limit, () => input.history())) await sumUp(tokens, unfinished);
+    };
+    if (input.events.length === 0) {
+      const newest = input.history().findLast((event) => event.kind === "step" && event.type === "model");
+      if (newest !== undefined) await sumUp(sizeOf(newest.payload as ModelReply, []), false);
+      return;
+    }
+    if (parts.draftConnector) recoverSubmissions(input, origin);
+    if (context.build({ agent: input.agent, events: input.history() }).turns.at(-1)?.role === "assistant") {
+      // What woke this run was already heard by an earlier one, which answered: nothing is new.
+      return;
+    }
     if (instructionsChanged(input, instructions)) {
       emit({ kind: "step", type: "instructions", payload: { text: instructions } });
     }
@@ -225,7 +232,7 @@ export function createLoop(parts: LoopParts): Loop {
           }
         });
         if (reply.stop === "done") {
-          await sumUp(reply, turns, false);
+          await sumUpWhenLong(reply, turns, false);
         }
         return;
       }
@@ -297,7 +304,7 @@ export function createLoop(parts: LoopParts): Loop {
       } else {
         // Every call has its result. With one still waiting for a yes the conversation is not
         // summed up: the call must find its place when the yes comes.
-        await sumUp(reply, turns, !asked);
+        await sumUpWhenLong(reply, turns, !asked);
       }
       if (asked || waiting.length > 0) {
         // A run never waits for a person: the answer starts the next one, in this conversation.

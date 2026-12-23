@@ -45,6 +45,11 @@ function frame(entries: readonly Entry[], draft: string, given: { reopened?: boo
   </ChatFrame>;
 }
 
+/** Wait for the window to show something: a busy machine draws late. */
+async function until(seen: () => boolean): Promise<void> {
+  for (let i = 0; i < 300 && !seen(); i++) await Bun.sleep(10);
+}
+
 const numbers = (text: string) => [...text.matchAll(/message (\d+)\./g)].map(m => Number(m[1]));
 
 for (const reopened of [true, false]) {
@@ -53,6 +58,7 @@ for (const reopened of [true, false]) {
     const { options, shown } = terminal();
     const { entries, reads } = messages(40);
     const app = render(frame(entries, "", { reopened }), options);
+    await until(() => numbers(shown()).at(-1) === 39);
     await Bun.sleep(60);
     expect(numbers(shown()).at(-1)).toBe(39);
     reads.count = 0;
@@ -60,6 +66,7 @@ for (const reopened of [true, false]) {
       app.rerender(frame(entries, draft, { reopened }));
       await Bun.sleep(5);
     }
+    await until(() => shown().includes("draft: hello"));
     await Bun.sleep(60);
     expect(shown()).toContain("draft: hello");
     expect(numbers(shown()).at(-1)).toBe(39);
@@ -68,7 +75,7 @@ for (const reopened of [true, false]) {
     // What comes while the person writes still turns up, under the rest, and is laid out alone.
     const more = messages(1, 40);
     app.rerender(frame([...entries, ...more.entries], "hello", { reopened }));
-    await Bun.sleep(60);
+    await until(() => numbers(shown()).at(-1) === 40);
     expect(numbers(shown()).slice(-2)).toEqual([39, 40]);
     expect(more.reads.count).toBeGreaterThan(0);
     expect(reads.count).toBe(0);
@@ -80,13 +87,13 @@ test("messages left out of sight while the person writes reach the scrollback wh
   const { options, shown } = terminal();
   const { entries } = messages(40);
   const app = render(frame(entries, "hello", {}), options);
-  await Bun.sleep(60);
+  await until(() => shown().includes("draft: hello"));
   app.rerender(frame(entries, "hello!", {}));
-  await Bun.sleep(60);
+  await until(() => shown().includes("draft: hello!") && numbers(shown()).length < 5);
   expect(numbers(shown()).length).toBeLessThan(5);
 
   app.rerender(frame(entries, "", { archive: true }));
-  await Bun.sleep(60);
+  await until(() => numbers(shown()).length === 40);
   expect(numbers(shown())).toEqual(Array.from({ length: 40 }, (_, i) => i));
   expect(shown().match(/^ +d$/gm)?.length).toBe(40);
   app.unmount();

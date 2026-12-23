@@ -24,7 +24,7 @@ export function agentSettings(iris: Iris, agent: Agent): AgentSettings {
 }
 
 // Where the bar of a context stops: close together where a step matters, wide apart further up.
-const STOPS = [20, 30, 40, 50, 60, 80, 100, 150, 200, 300, 400, 500, 600, 800, 1000].map((k) => k * 1000);
+const STOPS = [20, 30, 40, 50, 60, 80, 90, 100, 150, 200, 300, 400, 500, 600, 800, 1000].map((k) => k * 1000);
 
 /**
  * The stops of a context between `least` and `most`, both among them, and `now` too: what the
@@ -34,6 +34,11 @@ export function contextStops(bounds: { least: number; most: number }, now: numbe
   const within = STOPS.filter((stop) => stop >= bounds.least && stop <= bounds.most);
   const held = Math.min(bounds.most, Math.max(bounds.least, now));
   return [...new Set([bounds.least, ...within, held, bounds.most])].sort((one, other) => one - other);
+}
+
+/** When a conversation is summed up, in words, for an agent whose context is of so many `tokens`. */
+export function whenSummed(tokens: string): string {
+  return `once it passes ${tokens} tokens, and may do it sooner when a long one falls quiet`;
 }
 
 /** Filters shared with the terminal provider picker. */

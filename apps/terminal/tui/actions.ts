@@ -5,7 +5,7 @@
 import { timerLine } from "../../../src/runtime/iris.ts";
 import type { Iris } from "../../../src/runtime/iris.ts";
 import type { Agent, Profile } from "../../../src/runtime/types.ts";
-import { contextStops } from "../../configuration.ts";
+import { contextStops, whenSummed } from "../../configuration.ts";
 import { PROFILE_ABOUT, helpText, tokensOf } from "./commands.ts";
 import type { Asked } from "./commands.ts";
 import { messageOf } from "./errors.ts";
@@ -121,7 +121,7 @@ export function context(means: Controls, typed: string): void {
   const { least, most } = iris.contextOf(agent);
   const set = (tokens: number): void => {
     iris.setContext(agent.id, tokens);
-    const when = `once it passes ${counted(tokens)} tokens`;
+    const when = whenSummed(counted(tokens));
     quiet(means, `${agent.name} now sums a conversation up ${when}. It counts from its next reply.`);
   };
   if (typed !== "") {

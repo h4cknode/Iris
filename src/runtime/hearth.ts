@@ -25,7 +25,7 @@ const LEAVING = "leaving";
 /**
  * What the hearth works with, and a place to say what happens, one line at a time. `outside` are
  * the channels that live outside Iris's code: they are heard, and handed what is for them, only
- * while a hearth is up.
+ * while a hearth is up. `quiet` names the conversation an agent left alone is to sum up.
  */
 export type Hearth = {
   log: Log;
@@ -33,6 +33,7 @@ export type Hearth = {
   wake: Waker;
   tell?: (line: string) => void;
   outside?: Outside;
+  quiet?: (agent: Agent, now: Date) => string | null;
 };
 
 /**
@@ -52,7 +53,7 @@ export function pass(
   }
   const started: Promise<void>[] = [];
   for (const agent of log.agents()) {
-    if (busy.has(agent.id) || !hasWork(log, agent, now)) {
+    if (busy.has(agent.id) || !(hasWork(log, agent, now) || leftAlone(hearth, agent, now))) {
       continue;
     }
     busy.add(agent.id);
@@ -121,6 +122,11 @@ function hasWork(log: Log, agent: Agent, now: Date): boolean {
     return false;
   }
   return true;
+}
+
+// True when nothing waits, and a long conversation was left: it is summed up before it goes cold.
+function leftAlone({ log, quiet }: Hearth, agent: Agent, now: Date): boolean {
+  return (quiet?.(agent, now) ?? null) !== null && log.nextInput(agent.id) === null;
 }
 
 // Until when an agent whose last run failed is left alone. A trouble that passes by itself has its

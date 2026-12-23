@@ -810,6 +810,11 @@ export type ModelReply = {
   /** The model that actually answered, which a fallback can change. */
   model: string;
   usage: { input: number; output: number; cacheRead: number; cacheWrite: number };
+  /**
+   * The moment until which its service keeps at hand what it has just read, when its provider
+   * knows it. Until then the same conversation costs little to read again.
+   */
+  keptUntil?: string;
   /** Why it refused, when it did. */
   note?: string;
 };
@@ -1319,9 +1324,11 @@ export type Extensions = {
  * model is shown `text` in place of everything before it. The log keeps every earlier event:
  * only what the model sees starts afresh. `after` is the position after which the log still has
  * to be read to rebuild the conversation, and `tokens` is how long the conversation had grown.
+ * `said` are the last things said before it, word for word, which are shown beside it.
  */
 export type Summary = {
   text: string;
+  said?: string[];
   after: number;
   tokens: number;
   /** True when it was written with work under way: the run goes on from it, with nobody to prompt it. */
@@ -1343,4 +1350,6 @@ export type Context = {
     tools?: readonly ToolSpec[];
     summing?: boolean;
   }): { system: string; turns: Turn[] };
+  /** The last things said in a conversation, word for word, to be kept with its summary. */
+  lastSaid(events: readonly Event[]): string[];
 };

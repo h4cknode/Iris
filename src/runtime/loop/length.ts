@@ -2,13 +2,15 @@
  * How long a conversation is, and how long it may grow before it is summed up. Pure: the loop
  * decides with these when to ask the model for a summary, and the interfaces what a person may set.
  */
-import type { Event, Model, ModelReply, Turn } from "../types.ts";
+import type { Agent, Event, Model, ModelReply, Turn } from "../types.ts";
 
 /**
  * How long a conversation may grow, in tokens, before it is summed up: the least and the most a
- * person may set, and the usual, which the log gives a new agent.
+ * person may set, and the usual, which the log gives a new agent. The usual is a little under
+ * 100,000: some services charge several times as much for a request past that, and the one that
+ * asks for the summary holds the whole conversation once more.
  */
-export const CONTEXT = { least: 20_000, usual: 100_000, most: 1_000_000 } as const;
+export const CONTEXT = { least: 20_000, usual: 90_000, most: 1_000_000 } as const;
 
 // A conversation is summed up before it fills this share of what the model can read at once: its
 // reply, what the tools give back and the request that asks for the summary still have to fit.
@@ -22,6 +24,11 @@ export function contextFor(model: Pick<Model, "window">): { least: number; most:
   const room = Math.max(window / 2, Math.min(window * SHARE_OF_WINDOW, window - LEFT));
   const most = Math.min(CONTEXT.most, Math.floor(room));
   return { least: Math.min(CONTEXT.least, most), most };
+}
+
+/** The length past which this agent's conversation is summed up: its own, within what its model takes. */
+export function limitOf(agent: Pick<Agent, "context">, model: Pick<Model, "window">): number {
+  return Math.min(agent.context, contextFor(model).most);
 }
 
 /**

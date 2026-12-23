@@ -15,8 +15,14 @@ export const DEFAULT_LEASE_MS = 30_000;
 // How often a run turns to the log, where one process leaves word for another.
 const LOOK_EVERY_MS = 120;
 
-/** The blocks one wake works with. */
-export type Blocks = { log: Log; inbox: Inbox; loop: Loop };
+/**
+ * The blocks one wake works with. `quiet` names the conversation an agent with nothing to do is to
+ * sum up, when it was left alone with a long one.
+ */
+export type Blocks = {
+  log: Log; inbox: Inbox; loop: Loop;
+  quiet?: (agent: Agent, now: Date) => string | null;
+};
 
 /**
  * The lease length of the run, and a signal to end it early. Aborted by a person, the run ends as
@@ -99,7 +105,7 @@ function begin(agent: Agent, blocks: Blocks, leaseMs: number): WakeResult | Star
     log.endRun(open.id, "interrupted");
     inbox.release(log.events({ agentId: agent.id, runId: open.id, kind: "in", state: "claimed" }));
   }
-  const batch = inbox.next(agent.id);
+  const batch = inbox.next(agent.id) ?? leftAlone(agent, blocks);
   if (batch === null) {
     return { status: "idle" };
   }
@@ -113,6 +119,12 @@ function begin(agent: Agent, blocks: Blocks, leaseMs: number): WakeResult | Star
   const where = { agentId: agent.id, sessionId: run.sessionId, runId: run.id };
   log.append({ ...where, kind: "step", type: "woke", payload: woke });
   return { status: "started", run, batch, events };
+}
+
+// Nothing waits, but the agent was left alone with a long conversation: a run with nothing to answer.
+function leftAlone(agent: Agent, blocks: Blocks): Batch | null {
+  const sessionId = blocks.quiet?.(agent, new Date()) ?? null;
+  return sessionId === null ? null : { sessionId, newSession: false, events: [] };
 }
 
 // Runs the loop while a heartbeat keeps the lease alive. Returns why it failed, or null, and
@@ -174,6 +186,8 @@ async function work(
         asked = true;
         stop.abort(new Error("stopped by the person"));
       }
+      // A run with nothing to answer gives way to whoever writes meanwhile.
+      if (start.events.length === 0 && log.nextInput(run.agentId) !== null) stop.abort(LEAVING);
     } catch {
       // As with the heartbeat: a look that failed is made again in a moment.
     }
@@ -204,7 +218,7 @@ async function work(
       newSession: start.batch.newSession,
       history,
       emit: (event) => {
-        const stored = emit(log, run, start.events[0]!, event, check);
+        const stored = emit(log, run, start.events[0], event, check);
         if (event.kind === "step") {
           // The log emptied what was being typed as it recorded the step.
           written = "";
@@ -233,6 +247,8 @@ async function work(
     });
     return { failure: null, asked };
   } catch (error) {
+    // Broken off with nothing to answer, it leaves the conversation as it was: nothing failed.
+    if (start.events.length === 0 && stop.signal.aborted) return { failure: null, asked };
     const { later } = (error ?? {}) as Partial<Passing>;
     return { failure: { error: error instanceof Error ? error.message : String(error), later }, asked };
   } finally {
@@ -242,15 +258,15 @@ async function work(
   }
 }
 
-function emit(log: Log, run: Run, first: Event, event: Emitted, check: () => void): Event {
+function emit(log: Log, run: Run, first: Event | undefined, event: Emitted, check: () => void): Event {
   return log.tx(() => {
     // A run that outlived its lease may have been closed by another wake, which now owns the agent.
     if (!isOpen(log, run.id)) {
       throw new Error(`run ${run.id} has ended, so it can no longer emit`);
     }
-    const monitorId = first.monitorId ?? event.monitorId;
+    const monitorId = first?.monitorId ?? event.monitorId;
     let id = event.id;
-    if (first.monitorId) {
+    if (first?.monitorId) {
       if (event.type !== "tool_result") check();
       if (event.kind === "out" && !id) {
         const notice = JSON.stringify([first.id, event.type, event.payload]);
@@ -284,7 +300,7 @@ function finish(
   const closed = monitorId !== undefined && !log.activeMonitor(monitorId);
   if (failure === null || closed) {
     inbox.done(events);
-    if (!closed) inbox.finishWork(run);
+    if (!closed && events.length > 0) inbox.finishWork(run);
     log.endRun(run.id, outcomeOf(log.events({ agentId: run.agentId, runId: run.id, kind: "out" })));
   } else if (how === "left") {
     // The process is shutting down: the work is not lost, the next start takes it up again.

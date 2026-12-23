@@ -35,6 +35,12 @@ export function createTerminal(parts: TerminalParts): Terminal {
   };
   // True while something that arrived for this conversation still waits to be worked on.
   const waits = (): boolean => log.nextInput(agent.id, sessionId) !== null;
+  // True while the run in flight is one that nothing woke: left alone, the agent sums up what was said.
+  const alone = (): boolean => {
+    const run = flight();
+    const woke = run && log.events({ agentId: agent.id, runId: run.id, kind: "in", limit: 1 });
+    return woke?.length === 0;
+  };
   // The channel outside the terminal that an outgoing event is for, if it is for one.
   const viaOf = (event: Event): string | undefined => (event.payload as Message | null)?.via;
   // The last event of the conversation that was shown.
@@ -384,7 +390,9 @@ export function createTerminal(parts: TerminalParts): Terminal {
     },
 
     async chat(lines): Promise<Run[]> {
-      const runs = await open();
+      flush();
+      // Waiting for the summary to end would keep back the very line it gives way to.
+      const runs = alone() ? [] : await settle();
       for await (const line of lines) {
         runs.push(...(await send(line)));
       }

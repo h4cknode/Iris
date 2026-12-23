@@ -18,7 +18,7 @@ import { host } from "./host.ts";
 import { agentTools, agreed, assigned, createInbox, mailSpecs } from "./inbox/index.ts";
 import { scopedNews, runScope, privateSession, proposes, reviewAvailable, unavailable } from "./inbox/index.ts";
 import { openLog } from "./log/index.ts";
-import { contextFor, createLoop } from "./loop/index.ts";
+import { contextFor, createLoop, leftLong, limitOf } from "./loop/index.ts";
 import { createMemory } from "./memory/index.ts";
 import { createOutbox } from "./outbox/index.ts";
 import { PROFILES, accessFor, createPermissions } from "./permissions/index.ts";
@@ -406,7 +406,8 @@ export function openIris(options: {
       },
     }) : createTools({ root: agent.workspace, host: machine, extra, live, assignments: agent.toolAssignments,
       // Only legacy buttons promised a read-only turn. Keep that promise for queued events.
-      informational: input.events.every(e => e.type === "message" && (e.payload as Message).suggested === true),
+      informational: input.events.length > 0 &&
+        input.events.every(e => e.type === "message" && (e.payload as Message).suggested === true),
       fullAccess: agent.profile === "full-access", draftConnector, room: reads ? room : undefined,
       sees: thinks.sees === true });
     const tools = permissions.guard(agent, within, !!draftConnector);
@@ -421,7 +422,9 @@ export function openIris(options: {
     })(input);
     await Promise.all([conversation, sample]);
   };
-  const work: Waker = (id, given = {}) => drain(id, { log, inbox, loop }, { signal: given.signal });
+  const quiet = (agent: Agent, now: Date): string | null =>
+    leftLong(log, agent, () => limitOf(agent, modelOf(agent)), now);
+  const work: Waker = (id, given = {}) => drain(id, { log, inbox, loop, quiet }, { signal: given.signal });
 
   // Have an agent woken. One place sets agents to work: when another process keeps them awake the
   // work is that one's, and it notices by itself what was just written to the log. All it needs
@@ -522,7 +525,7 @@ export function openIris(options: {
       try {
         // Until the caller says so, or until another process has taken the place over.
         const signal = AbortSignal.any([given.signal, held.lost]);
-        const hearth = { log, timers, wake: work, tell: given.tell, outside };
+        const hearth = { log, timers, wake: work, tell: given.tell, outside, quiet };
         await keep(hearth, { everyMs: given.everyMs, signal });
       } finally {
         held.leave();

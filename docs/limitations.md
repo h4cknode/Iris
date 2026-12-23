@@ -89,7 +89,14 @@ What does not work yet, or works with a limit, is written here.
   puts there the true answer, the person arrives a mountain closure.
 - A summary loses detail. The exact words remain in the event log, but the agent must go
   to search for them: what really matters is in memory.
-- Each summary is an extra call to the model.
+- Each summary is an extra call to the model. The one made when a conversation falls quiet is
+  paid for even if you never go on with it.
+- A conversation that falls quiet is summed up only with a provider that says until when its
+  service keeps what it has read. The two for Claude do. With ChatGPT, OpenRouter, a local model,
+  or one that does not say how many tokens it read, it is summed up only at the agent's limit.
+- Only the conversation an agent last worked in is summed up when it falls quiet. One you leave
+  for another stays whole, and so does one whose moment passes while Iris is off or the computer
+  sleeps.
 - The length is known by call made. With a model that reads little at once, many long
   results asked for together can exceed what it reads before the conversation can be summed up.
 - An agent moved to a model that reads less than its conversation already holds cannot go on

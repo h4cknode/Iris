@@ -76,7 +76,7 @@ iris model scout openrouter/openrouter/free
 
 `iris context <agent> [tokens]`
 
-Read or change the conversation summarization threshold. Counts such as `80000`, `80,000` and `80k` are accepted. The command reports the range for the current model.
+Read or change the conversation summarization threshold. Counts such as `80000`, `80,000` and `80k` are accepted. The command reports the range for the current model. A conversation that has gained at least a third of the threshold, and 20,000 tokens, is also summed up when it falls quiet, a minute before its model's service lets go of what it has read: after about four minutes with an Anthropic key, an hour with a Claude plan, never with the other providers. Raise the threshold to keep more of it word for word.
 
 ## identity
 

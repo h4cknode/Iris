@@ -4,7 +4,7 @@
  * What is asked of a person on the terminal, a value or a sign-in, is in cli_ask.ts, and what is
  * shown of an agent's log in cli_log.ts.
  */
-import { modelCatalog, moveAgent } from "../../configuration.ts";
+import { modelCatalog, moveAgent, whenSummed } from "../../configuration.ts";
 import { statSync } from "node:fs";
 import { resolve } from "node:path";
 import { createInterface } from "node:readline";
@@ -105,7 +105,7 @@ export function context(iris: Iris, agent: Agent, typed?: string): number {
     iris.setContext(agent.id, tokens);
   }
   const now = iris.agent(agent.id) ?? agent;
-  console.log(`${now.name} sums a conversation up once it passes ${count(now.context)} tokens.`);
+  console.log(`${now.name} sums a conversation up ${whenSummed(count(now.context))}.`);
   console.log(`It can be set ${range}: lower costs less at each message, higher keeps more word for word.`);
   return 0;
 }
