@@ -65,10 +65,11 @@ export async function heard(
     if (question === undefined || asked === undefined || asked.explicit) continue;
     if (asked.calls === undefined && proposal?.is(question) !== true) continue;
     input.check();
-    // With another question open too, words sent to neither may answer that one: they are no leave.
-    const sure = event.replyTo !== null || opened(history, event).length === 1;
-    const yes = sure && await assents(model, asked.text, said.text, input.signal);
-    const leave = { request: question.id, reply: event.id, yes };
+    // Words that may be for something else are no leave: for another question that is open too, or for what
+    // the person was told after this one. "Yes, I took it" is said to a reminder.
+    const unsure = mayAnswerTwo(history, event) || toldSince(history, question, event);
+    const yes = !unsure && await assents(model, asked.text, said.text, input.signal);
+    const leave = { request: question.id, reply: event.id, yes, ...(unsure && { unsure }) };
     emit({ kind: "step", type: "assent", payload: leave });
     read.push(leave);
   }
@@ -81,6 +82,17 @@ export async function heard(
   }
   return read;
 }
+
+// Whether a message that names no question arrived while more than one was open, here or in what a channel
+// showed them from elsewhere: it may answer any of them.
+const mayAnswerTwo = (history: readonly Event[], event: Event): boolean => event.replyTo === null &&
+  ((event.payload as Message | null)?.several === true || opened(history, event).length > 1);
+
+// Whether the person was told something else between a question and a message that names none: by a timer
+// that speaks, by Iris, or by a later run.
+const toldSince = (history: readonly Event[], { seq, runId }: Event, event: Event): boolean =>
+  event.replyTo === null && history.some((each) => each.kind === "out" && each.type !== "question" &&
+    each.seq > seq && each.seq < event.seq && (each.runId === null || each.runId !== runId));
 
 // The questions still open when a message arrived: nobody had written since they were asked.
 function opened(history: readonly Event[], event: Event): Event[] {

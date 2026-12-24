@@ -1,10 +1,11 @@
 /**
- * Running an extension's program. The core knows five commands of it and nothing about what is
+ * Running an extension's program. The core knows six commands of it and nothing about what is
  * behind them. `run <tool>` does the work of a tool: its input arrives as JSON on standard input,
  * what it prints is the result, and any exit but zero is a failure. `run listen` stays up and
  * prints one JSON line for each thing the person says to an agent. `run deliver` is given
- * something to take to the person, as JSON, and exits with zero once it has. The two that talk to
- * a service for the person, `run model` and `run login`, are in service.ts.
+ * something to take to the person, as JSON, and exits with zero once it has. `run ring` is given a
+ * device and what to ring it with, the same way. The two that talk to a service for the person,
+ * `run model` and `run login`, are in service.ts.
  *
  * The program finds what it was given in its environment, and with it EXTENSION_DIR: its folder
  * in Iris's home, the one place where it may keep files of its own.

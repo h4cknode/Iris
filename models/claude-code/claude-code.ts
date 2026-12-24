@@ -6,6 +6,9 @@ import { readFileSync } from "node:fs";
 import type { ModelReply, Seen, StartupModel, ToolSpec, Turn } from "../../src/runtime/types.ts";
 import { credentials, logout, saveLogin } from "./account.ts";
 import { loginAnthropic } from "./anthropic.ts";
+import { codeOf, overPictures, reasonOf } from "./failures.ts";
+import type { Came } from "./failures.ts";
+import { NOTES_BETA, noteIn, noting, saidIn, saying, UNNOTED } from "./notes.ts";
 import { usage } from "./usage.ts";
 import { claudeCliUserAgent, learnClaudeCliVersion, loadClaudeCliVersion, requiredClaudeCliVersion } from "./version.ts";
 
@@ -33,13 +36,10 @@ const KEPT = { ttl: "1h", ms: 60 * 60_000 } as const;
 // What a model says that does not think this way, and one that knows nothing of dropping a block.
 const UNTHINKING = /adaptive thinking is not supported on this model|thinking.*display|display.*thinking/i;
 const UNKNOWN = /Extra inputs are not permitted/;
-// How the program ends when its service gave nothing of a reply and may in a while, or broke it off
-// after it had begun. Iris asks again after either: the program never waits by itself.
-const NOT_NOW = 75;
-const BROKE_OFF = 74;
-
 // How far the request had come: the service had answered, and its reply had begun.
-let came: "nothing" | "answer" | "reply" = "nothing";
+let came: Came = "nothing";
+// True when the request shows pictures.
+let pictured = false;
 
 function emit(value: object): void {
   process.stdout.write(JSON.stringify(value) + "\n");
@@ -135,6 +135,8 @@ async function model(): Promise<void> {
     names.set(tool.name, name);
     original.set(name, tool.name);
   }
+  pictured = asked.turns.some(turn =>
+    turn.role === "tool" && turn.results.some(({ pictures }) => pictures?.length));
   loadClaudeCliVersion();
   let auth = await credentials();
   let refreshed = false;
@@ -144,11 +146,15 @@ async function model(): Promise<void> {
   const effort = /^claude-(?:sonnet|opus)-5-5(?:-\d{8})?$/.test(asked.model) ? asked.settings?.effort : undefined;
   const limit = asked.settings?.maxTokens;
   let thinking = /claude-(?:sonnet-5|opus-5|fable-5|mythos-5)(?![0-9])/i.test(asked.model);
+  let notes = noting(asked.model);
   const last = asked.turns.findLast(turn => turn.role === "assistant")?.native as Native | undefined;
   let loose = last?.provider === provider && last.loose === true;
   for (;;) {
-    const betas = ["claude-code-20250219", "oauth-2025-04-20", ...(loose ? [LOOSE_BETA] : [])];
-    const how = { type: "adaptive" as const, ...(thinking && { display: "summarized" as const }) };
+    const betas = ["claude-code-20250219", "oauth-2025-04-20", ...(loose ? [LOOSE_BETA] : []),
+      ...(notes ? [NOTES_BETA] : [])];
+    // The types of the ordinary messages do not name what the beta adds.
+    const display = notes ? "updates" as "summarized" : "summarized";
+    const how = { type: "adaptive" as const, ...(thinking && { display }) };
     try {
       const keptUntil = new Date(Date.now() + KEPT.ms).toISOString();
       const client = new Anthropic({
@@ -177,7 +183,12 @@ async function model(): Promise<void> {
       });
       stream.once("connect", () => came = "answer");
       stream.once("streamEvent", () => came = "reply");
-      stream.on("text", text => emit({ text }));
+      const next = saying();
+      stream.on("text", text => emit({ text: next(text) }));
+      stream.on("contentBlock", block => {
+        const note = notes ? noteIn(block) : "";
+        if (note !== "") emit({ text: next(note, true) });
+      });
       const answer = await stream.finalMessage();
       const calls = answer.content.flatMap(block => block.type === "tool_use" ?
         [{ id: block.id, name: original.get(block.name) ?? block.name, input: block.input }] : []);
@@ -196,7 +207,7 @@ async function model(): Promise<void> {
       }
       const native: Native = { provider, data: answer.content, ...(loose && { loose }) };
       const reply: ModelReply = {
-        text: answer.content.flatMap(block => block.type === "text" ? [block.text] : []).join(""),
+        text: saidIn(answer.content, notes),
         calls, stop, native, keptUntil, model: answer.model,
         usage: { input: answer.usage.input_tokens, output: answer.usage.output_tokens,
           cacheRead: answer.usage.cache_read_input_tokens ?? 0, cacheWrite: answer.usage.cache_creation_input_tokens ?? 0 },
@@ -213,6 +224,10 @@ async function model(): Promise<void> {
       if (version) {
         versionRetried = true;
         learnClaudeCliVersion(version);
+        continue;
+      }
+      if (notes && (UNNOTED.test(error.message) || UNTHINKING.test(error.message))) {
+        notes = false;
         continue;
       }
       if ((thinking || loose) && UNTHINKING.test(error.message)) {
@@ -236,23 +251,6 @@ async function model(): Promise<void> {
   }
 }
 
-// The exit code of a failure: whether asking again may help, and what it would cost.
-function codeOf(error: unknown): number {
-  // A tool input that is not JSON at all ends here too: only a reply asked for anew can mend it.
-  if (came === "reply") return error instanceof Anthropic.AnthropicError ? BROKE_OFF : 1;
-  if (error instanceof Anthropic.APIConnectionError) return NOT_NOW;
-  // What renews the sign-in names its status too.
-  const { status, type, headers } = error as Partial<InstanceType<typeof Anthropic.APIError>>;
-  if (status === undefined) {
-    // An answer that was an error in place of a reply, or was cut before one.
-    const passes = !type || /overloaded|api_error|timeout|rate_limit/.test(type);
-    return came === "answer" && passes ? NOT_NOW : 1;
-  }
-  if (status === 429) return NOT_NOW;
-  if (headers?.get("x-should-retry") === "false") return 1;
-  return status === 408 || status === 409 || status >= 500 ? NOT_NOW : 1;
-}
-
 try {
   if (process.argv[2] === "login") await login();
   else if (process.argv[2] === "logout") await logout();
@@ -262,10 +260,11 @@ try {
   process.stdout.write("", () => process.exit(0));
 } catch (error) {
   const api = error instanceof Anthropic.APIError ? error : null;
-  const plain = error instanceof Error ? error.message : String(error);
-  const said = api?.apiMessage ? `${api.status ?? api.type}: ${api.apiMessage}` : plain;
+  const code = codeOf(error, came);
   const wait = Number(api?.headers?.get("retry-after")) || 0;
-  process.stderr.write(said.replace(/\s+/g, " ") + "\n", () => {
-    process.stdout.write(wait > 0 ? JSON.stringify({ wait }) + "\n" : "", () => process.exit(codeOf(error)));
+  if (wait > 0) emit({ wait });
+  if (pictured && overPictures(error)) emit({ refused: "pictures" });
+  process.stderr.write(reasonOf(error, code).replace(/\s+/g, " ") + "\n", () => {
+    process.stdout.write("", () => process.exit(code));
   });
 }

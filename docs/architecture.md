@@ -23,6 +23,9 @@ Everything that happens to an agent is an entry in the same event log.
 4. The agent's response goes out through a channel, and the agent goes back to sleep.
 5. The person's reply arrives as a new event, starting the cycle again.
 
+An agent speaks from a run, and a run needs its model. When the model cannot answer, Iris says so itself
+([Notices](#notices)), and says when the work goes on.
+
 The five primitives are shown in brick red; the rest of the core is gray.
 
 ## 2. The Five Primitives
@@ -47,6 +50,7 @@ The diagrams reserve brick red for these five primitives.
 | **Event** | An event-log entry: something arriving, a step in a run, or something going out |
 | **Run** | One wake-up: pick up pending events, do the work, and finish |
 | **Session** | A conversation, made up of the events in one thread of work; an agent can have many |
+| **Notice** | What Iris itself tells the person when an agent cannot: that agents are stopped, or that something is set aside |
 | **General conversation** | The first conversation in which you wrote to the agent; events without a conversation go here |
 | **Profile** | What the agent may do: `ask`, `build`, or `full-access` |
 | **Instructions** | Each agent has its own identity, rules and system text. Individual workspaces can have their own conventions. |
@@ -64,7 +68,7 @@ The diagrams reserve brick red for these five primitives.
 2. **One run at a time per agent.** Events that arrive during a run wait in the inbox. When the person writes, the run ends between two steps, they are answered, and the work goes on.
 3. **A run never waits.** A question, approval request, or long-running assignment ends the run. The response returns later as an event.
 4. **Modules do not know about each other.** `iris.ts` assembles them, `cycle.ts` makes them work together, and the interfaces only communicate through channels.
-5. **Nothing gets lost silently.** When incoming work cannot proceed or an agent's response cannot be delivered, the failure is reported to the sender, in the event log, and where the person is looking. Invalid values are rejected when supplied, not discovered later.
+5. **Nothing gets lost silently.** When incoming work cannot proceed or an agent's response cannot be delivered, the failure is reported to the sender, in the event log, and where the person is looking. An agent whose model does not answer cannot say so: [Iris says it](#notices). Invalid values are rejected when supplied, not discovered later.
 
 ## 5. The Modules
 
@@ -91,6 +95,7 @@ A module is called a block in the code. Here is how the blocks fit together:
 | `tools/` | What the agent does in its workspace: read, write, and run commands | Implemented |
 | `channels/` | Channel adapters for the terminal and extension programs | Implemented |
 | `extensions/` | Finds and runs external tools, channels, model providers, and agent-owned tools | Implemented |
+| `notices/` | What Iris itself tells the person: that agents cannot work and why, that they work again, that something is set aside | Implemented |
 | `hearth.ts` | Fires timers, wakes agents with pending work, listens on channels, and runs checks | Implemented |
 | `place.ts` | Tracks which process owns the hearth, whether it is alive, and how to ask it to exit | Implemented |
 | `host.ts` | Centralizes platform differences across macOS, Linux, and Windows | Implemented |
@@ -147,8 +152,8 @@ The event log is the only persistent store. The inbox holds its incoming pending
   conversation in which it was fixed, and the news of a control in the one in which the
   control was born: there is what you said. What does not appoint a conversation, such
   as the news of a script or a timer fixed by the command line, enters the general one.
-- Only you open a new conversation. A timer or news only opens for an agent you've
-  never written to.
+- Only you open a new conversation. Until you write to an agent, its timers and its news share one that is
+  kept for your first words, and the terminal and the app open that one.
 - An agent performs one run at a time. Timers, news and letters that arrive meanwhile wait for
   its end.
 - **When you write while it works, the run gives way.** It ends between two steps (`gave_way`), and
@@ -166,8 +171,11 @@ The event log is the only persistent store. The inbox holds its incoming pending
   limit, or the network is gone: the work is kept and spends none of its tries. The agent rests
   as long as the trouble has lasted, from a minute to a quarter of an hour, or as long as the
   service asked. Then it goes on from the last step it recorded, with nobody there. You are
-  told once, with the time of the next try, and a message of yours brings it forward. Work that
-  meets nothing else for a day fails like any other, so that what waits behind it goes on.
+  [told](#notices), and a message of yours brings it forward. Work that meets nothing else for a
+  day fails like any other, so that what waits behind it goes on.
+- **What only you can put right waits for you,** however long: a sign-in that ran out, a missing key,
+  a plan with no credit left. It is tried again as soon as you sign in, give the key or choose another
+  model, and nothing you wrote meanwhile is lost.
 - A run stopped by a person closes as stopped, and is not retried. Work of that conversation that
   had given way is stopped with it.
 - Deleting a conversation or an agent is the only case where the log loses rows: asks a
@@ -185,14 +193,23 @@ The event log is the only persistent store. The inbox holds its incoming pending
 
 An agent uses `list_sessions` to see their conversations with ID, title and last
 activity. `list_agents` lists other agents with name, mission, profile, workspace and
-permission compatibility. The person creates agents from the Agents screen or with `iris
+permission compatibility, and says whether each can take work up now (`peers.ts`): free, at work,
+unable to work and why, or waiting for your answer. It says for how long, and never what a peer is
+at work on or what it asked you. The person creates agents from the Agents screen or with `iris
 new`, and chooses its tools, profile, model and identity. Memory handles facts and notes.
 Task tracking is selectable separately. An agent who can run commands does it with Iris only when
 you ask it, just that, in the conversation: never on his own initiative, or because he
 says it a letter, a page or a file. In that case, he says what would change.
 
-The same text can also be proposed for a single sending of `Send to returns: Check
-R-418.` Iris. Your “yes” in that conversation authorises that sending. For a flow write
+Ask for it in your own words, in any language: "tell returns that R-418 can close". The agent writes
+the letter, and its model reads, in a request of its own, whether what you wrote asks for that letter
+(`loop/errand.ts`). If it does, that letter goes, to that agent and in those words, with nothing for you to
+confirm. If it does not, or the model cannot tell, the agent proposes it to you first. A yes to a command, or
+the answer to a question, in the middle of the work goes on with what you had asked for: you do not say it twice.
+
+You can also write the letter yourself, `Send to returns: Check R-418.`, and it goes as it stands. The agent
+proposes one in the same form when the idea is its own: your “yes” in that conversation authorises that
+sending. For a flow write
 `When I say "check return", send to returns: Check R-418.` The phrase “check return”
 activates the flow in the same chat. Repeat the rule to change it or write `Revoke flow
 "check return"`. For a conversation timer use `When timer fires ID, send to returns:
@@ -210,6 +227,14 @@ responds to the assignment. Notices and reports return to the sender in the orig
 chat. To the final report Iris adds what the event log holds of that job: how many tools
 the specialist used, such as, and how many failed. A report on what has never been
 opened is recognized from there. An additional recipient requires his authorization.
+
+What you wrote goes along with the letter, word for word: Iris takes it from the sender's log and puts
+it under the letter, with what you had been told just before and what you have added since. A letter that
+says only a part of it hides nothing of the rest. So the specialist reads your own limits
+and permissions, and does not ask you again for what you said already. They hold for that job, and are
+no yes to a call that waits for one. A letter that a timer or a program set off carries none. Whoever
+hands work to an agent that cannot take it up now is told so in the receipt.
+
 Previous assignments to the update can still return their outcome.
 
 A job joins the one conversation its worker has with their person. The worker keeps
@@ -259,7 +284,9 @@ result, and then so as long as it is finished.
   whether anyone is waiting and where its words go.
 - A reply in words to a request that waits, or to a send the agent proposed, is read by
   the model before the run goes on: one short request of its own, recorded as an `assent`
-  step. A yes chosen with a control of an interface needs no reading.
+  step. A yes chosen with a control of an interface needs no reading. Words that may answer
+  something else are not read as a yes, and the agent is told why: another question was open,
+  or you had been told something after this one.
 - For each new message the channel records date, time and the computer’s time zone. Telegram
   provides sending time. If it is unavailable, receipt time is used. The context always
   resumes the same time reference to the model.
@@ -279,7 +306,9 @@ result, and then so as long as it is finished.
 - `look` shows the model a picture of the workspace: a PNG, JPEG, GIF or WebP file. The log
   holds no picture: the result names a copy kept in `.iris-output/looked/` under a name made
   from its content, and the model's provider reads that file when it sends the conversation.
-  An agent has the tool only when its model takes pictures (`sees`).
+  An agent has the tool only when its model takes pictures (`sees`). One with a side over 3,000 pixels
+  is refused before it is shown, with its size. If the service refuses a picture all the same, the loop
+  leaves it out (`pictures_refused`), the agent is told why, and goes on.
 - A command has a maximum time: two minutes, ten if the agent asks. Stop, stop what he
   started. What he leaves in the background doesn't hold the call: it ends when he
   finishes his shell.
@@ -291,6 +320,10 @@ result, and then so as long as it is finished.
   work is kept and that you are waiting, last of all it reads and again after every step
   (`work_waits`). The run that goes on is told to mind what you have said since (`resumed`).
 - Iris's credentials are not passed to the controls.
+- A key that a tool comes across is hidden before the model reads it and before the log keeps it
+  (`secrets.ts`): private keys, in whatever way a command printed them (`private_keys.ts`), and the
+  tokens of common services, by their shape. A mark says what stood
+  there. A call that would write such a mark somewhere is refused, because the key would be lost.
 - The model is the agent's own, or the home's default: the one `iris runtime` or `IRIS_MODEL` names, or else
   the one `models/default.json` does. No model is in the core: see [extensions.md](extensions.md#model-providers).
 
@@ -366,7 +399,9 @@ changes their assignments. An unavailable extension keeps its saved assignment u
 A new agent was born `ask`. Existing agents switch from `read` to `ask`, `write` or from
 `ask` to `build` and `shell` to `full-access`.
 
-**How the yes works.** The request shows the exact tool and arguments. With a yes part
+**How the yes works.** The request shows the exact tool and arguments, and the line in which the
+agent said what they are for. That line reaches a channel and the phone too, where nothing else of
+its work is seen, and no yes is read against it. With a yes part
 the action shown. The runtime reassesss current profile permits. Each approval is valid
 once for the request to which it responds. With `shell.preview` the model has only one
 command with its description, even in Full Access. An answer that changes the text
@@ -476,7 +511,8 @@ With the inbox, timers are what allows an agent to move alone.
 
 - A timer that fires does not start a run: it puts an event in the inbox, and from there
   it is the turn of always.
-- A timer set out of each conversation, with `iris timer`, enters the general one.
+- A timer set out of each conversation, with `iris timer`, enters the general one, or the one kept for your
+  first words.
 - When reopening, more backward controls than the same monitor produce only one
   awakening. If the term has passed, Iris closes the monitor and retains the last
   observation.
@@ -497,6 +533,19 @@ With the inbox, timers are what allows an agent to move alone.
   two distinct things, and what is told is distinct: a control is not a clock, and a
   timer is not a watch, because every awakening is a run.
 - When he takes a timer, the agent knows he's coming back, and when.
+- **What you say of a timer's work reaches the timer.** When you write after something that came from a
+  timer that repeats, the agent is told which one it was, and that it repeats the same words each time
+  (`comes_round`). It changes the timer where it is, with `replaces`: the timer keeps its id, its
+  conversation and its history.
+- **An agent hears when its wakes are for nothing.** After 10, 30 and every 100 times in a row that one
+  timer, or one program, woke it and it told you nothing, it is told so once (`went_unheard`), with what it
+  can do: let a check watch, look less often, or end it. Working in silence may be what it is for.
+- **A timer can hold words for you.** Set with `say`, it wakes nobody: at its time it tells you those
+  words, in the conversation where they were left (`say.ts`). That is a reminder you asked for, or
+  something the agent knows now that can wait for a better hour. It needs no model, so it arrives also
+  when the agent cannot work. Those due together in one conversation are one message, and one told late
+  says what moment it was for. You see it among the timers and can cancel it, and so can the agent, which
+  hears that you were told when it is next woken.
 - **A person can pause a timer.** It keeps its place and wakes nobody. When it goes on it takes up
   its next turn, and what passed is not made up for. A one-time timer whose moment passed asks for a
   new time, or to be run now. The agent sees that it is paused, and has no tool for it.
@@ -583,6 +632,34 @@ messages a day, the rest when I ask you"), and he follows it: what holds if he s
 and tells you when you ask it. Until you say nothing, he's told to write little, and
 send what he judges you need. Answers to what you ask do not matter.
 
+### Notices
+
+`notices/`
+
+An agent speaks from a run, and a run needs its model. When the model does not answer, Iris says it.
+
+| When | What you are told | How often |
+|---|---|---|
+| It is yours to put right: sign in again, give a key, top up | At once: who cannot work, why, and that what you wrote is kept | Once |
+| Its service named a moment, as a plan at its limit does | At once, with that moment | Once, and again if work still cannot go on past it |
+| It passes by itself | After two minutes if you wrote and wait, otherwise after half an hour | Once |
+| They work again | How long it lasted, and what waited and is taken up now | Once |
+| Something was tried for the last time | What is set aside, and why. What another agent wrote back counts too | Once; for one timer, or the news of one program, once a day while the reason is the same |
+
+- One trouble that stops many agents is one notice, with all of them in it, and is not told again when it
+  reaches another model of the same service. Two models of one service can stop for hours of their own:
+  each is told with its own.
+- It is over when a model that had stopped answers a request made after you were told. An agent you gave
+  another model says nothing of those that are left with the first.
+- It goes where you last wrote, whichever agent that was: a channel, or the terminal and the app. What was
+  set aside is told in its own conversation, by the way you last wrote in it.
+- It is decided inside the write that ends the run, and what was told is read from the log. So a restart
+  repeats nothing.
+- An agent hears what Iris told you with what wakes it next.
+- `iris status` and an app show who is stopped, since when and why. The app's list of agents also shows what
+  was set aside, until something else is said there.
+- It is the one thing said that no run said. No word of an agent goes this way.
+
 ### Channels
 
 `channels/`
@@ -597,6 +674,9 @@ the inbox what comes, and shows or delivers what comes out.
   two queues: what the program hears becomes a message, and what awaits that channel is
   passed to him for delivery.
 - Every outside channel has its own conversation, which continues.
+- What you write on a channel answers the last thing asked there, wherever the agent asked it. When another
+  conversation said something new there too, your words may be for that: they are no yes, and the agent is
+  told why.
 
 ### Extensions and Model Providers
 
@@ -791,7 +871,8 @@ an app  ⇄  WebSocket, LAN or private VPN  ⇄  apps/remote/  →  terminal cha
   itself on the network (`_iris-agent._tcp`), answers private addresses only (`addresses.ts`), a VPN's
   such as Tailscale among them, and follows one
   conversation for each agent through the terminal channel (`follow.ts`): its general one, the first its
-  person wrote in. A chat begun on Telegram goes on there with all that was said there, and what
+  person wrote in, or the one kept for their first words. A chat begun on Telegram goes on there with all
+  that was said there, and what
   another channel holds in a conversation of its own stays out of it. `messages.ts` turns the log
   into what a device draws: one message for each run, with its tools, its words, its cards and what it asks
   permission for. Words that were said to nobody, a note between two tools, are marked. It leaves when
@@ -824,6 +905,15 @@ an app  ⇄  WebSocket, LAN or private VPN  ⇄  apps/remote/  →  terminal cha
   it. In the list, an agent that holds a job it has not answered shows whose. All of it is read from
   the log. The letters of a job are looked for among the last few hundred of each agent: an older job
   opens with what is still in that reach, or not at all.
+- **What rings while the app is closed.** Every two seconds the server looks at what was said to the person
+  and at what waits for them (`due.ts`), and rings the devices that asked for it (`bell.ts`). It rings none
+  while the app is in front on any of them, and nothing the person reads at the computer, where they were
+  writing a moment ago. It keeps for each device up to where it was shown and rung for, so a restart rings
+  nothing twice. What was answered at the computer takes the number on the app down, with nothing shown. Work
+  set aside in a conversation that the app does not show rings too, and says that it is at the computer. It
+  holds no credential: an extension that [rings](extensions.md#notifications-on-an-iphone) does it. A device
+  says in the app whether the words go along, and which agents may not ring; what an agent asks always does.
+  An app that was let in twice is rung once.
 - **Who comes in.** Being on the network lets nobody in: an agent may run commands here. A page of
   another site, open in a browser on this network, is refused before it can ask (`Origin`). The first time,
   the computer asks its person, with the device's name and address, and the device receives a key. Only a

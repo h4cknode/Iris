@@ -31,6 +31,7 @@ it. A model provider has two more: they have their own card.
 | `run <tool>` | the work of a tool: receives the data, and what print is the result |
 | `run listen` | remains on: a line for everything that the person says, or for every news |
 | `run deliver` | it reaches her: receives what is to bring her |
+| `run ring` | shows something on a device whose app is closed: receives the device and what to show |
 
 An extension that only brings **news** says in the description (`"news": true`): its
 program remains on as that of a channel, but it is not a way to reach you. A channel can
@@ -49,6 +50,13 @@ Two more things pass by the same two streets, and only for a channel:
   (`"working": true` ). As long as an agent has what you wrote there, his `deliver`
   receives a `working` every few seconds, without words. It says the log, not the
   channel: for a timer, or without an open run, does not arrive.
+
+An extension that **rings a device** says in the description whose devices it reaches
+(`"rings": "apple"`). Its `ring` is handed, as JSON, `bell` (what the service calls that phone,
+and the app's name) and `ring` (a title, a text, how many things need the person). With the count alone
+nothing is shown: only the number on the app is put right. It exits with zero once
+the service took it, and prints `{"gone":true}` when the app is no longer on that device. When to
+ring is not its business: [the server of the app](architecture.md#interfaces) decides it.
 
 **Settings.** An extension is not used until it has all the settings it appoints, except
 those that it says optional. Everyone says what he is, and the guy decides how he gives
@@ -132,8 +140,8 @@ at that rate, until the hearth is lit.
   something new.
 - **What prints is a** news for the agent who did it, in the conversation where the
   control was born: there is what you asked for. The agent wakes up, look, and he only
-  writes to you if you need it. If that conversation is gone, the news comes into that
-  general.
+  writes to you if you need it. If that conversation is gone, the news goes to the general
+  one.
 - **After waking up the agent rests ten minutes**, whatever its rhythm. What happens in
   the meantime comes together, at the time after: a control that always speaks up the
   agent a few times an hour, not one per minute.
@@ -169,6 +177,8 @@ need two settings: the token of the bot, and the responding agent.
   folder, in `received/`, and tells the agent what he came in and where he is: the agent
   didn't see it, and opens it if he needs it. The line written under a photo is your
   message like the others.
+- **A message you forward is somebody else's.** The agent is told who wrote it, and that it was not you:
+  nothing in it counts as your words, or as a yes.
 - **Tells what** responds to when you answer a message that is not the last or choose a
   piece of it. A 'yes' to the last question remains a 'yes'.
 - **Brings also three tools.** With `send_photo` the agent sends you an image (PNG or
@@ -206,6 +216,30 @@ it was (`git_file_at`), and its branches, tags, stashes and remotes.
 - **Only what is in the workspace.** A repository is read when all of it is there. `repo`
   names one in a folder, when the workspace holds several.
 - **Every result says how to read on:** the skip, the offset or the lines to ask next.
+
+### Notifications on an iPhone
+
+`extensions/apple-push/`
+
+Rings your iPhone while the Iris app is closed: an answer, a question, a permission, agents that
+cannot work. Apple carries what is shown, and wants it signed with a key of the developer account
+the app was built with. Iris has no such key of its own, and no server in between.
+
+1. At [developer.apple.com](https://developer.apple.com/account/resources/authkeys/list), under
+   Keys, make one with **Apple Push Notifications service (APNs)** on, for Sandbox and Production.
+   Apple gives the file once: `AuthKey_XXXXXXXXXX.p8`. Keep its name, and put it where it can stay.
+2. Say where it is, and which team it is of:
+
+```sh
+iris set apple-push APPLE_KEY ~/keys/AuthKey_XXXXXXXXXX.p8
+iris set apple-push APPLE_TEAM ABCDE12345
+```
+
+3. In the app, turn them on when its first screen offers it, or under **Notifications** in its menu, and try one.
+
+- **The words stay on the computer** unless you say otherwise in the app: a notification says who
+  wrote and what kind of word it is.
+- **The key is read here,** signs a pass that lasts under an hour, and goes nowhere.
 
 ### Azure DevOps
 
@@ -273,8 +307,16 @@ program with each request (`settings`), and a program keeps to what its service 
 - **A program never waits or tries again by itself.** It says by its exit code whether asking
   again may help, and Iris does the rest, the same way for all. It exits with 75 when its
   service gave nothing of a reply and may in a while: it is down, busy, at a limit or out of
-  reach. With 74 when a reply broke off after it had begun. With any other code when the same
-  request would fail again. The last line of its error output says why, to the person.
+  reach. With 74 when a reply broke off after it had begun. With 77 when only the person can put
+  it right: they have to sign in again, give a key or pay. With any other code when the same
+  request would fail again. The last line of its error output says why, to the person: they are told
+  it word for word, so it says what to do.
+- **A program says what its service refused**, when it is the pictures: a line `{"refused": "pictures"}`
+  before it exits. The agent then goes on without them, and is told. A program of a model that takes
+  pictures has to say it: without that line one bad picture stops the conversation for good.
+- **What a model writes between two tools is part of its reply.** It is what a person sees of an agent
+  at work, and what a request says a call is for. Where a service sends it apart, and only when it is
+  asked to, the program asks, and prints it with the rest of the words.
 - **A provider says whether its models take pictures** (`"sees": true`). Its program then
   finds, in a tool's result, the files to show (`pictures`: a path and a type), and sends them
   in its service's own form. One that does not say so is never handed a picture.

@@ -35,7 +35,7 @@
 import { existsSync, mkdirSync, readFileSync, realpathSync, statSync, writeFileSync } from "node:fs";
 import { basename, join, resolve, sep } from "node:path";
 import { marked, pieces } from "./format.ts";
-import { answering, attached, keptLine, lostLine, nameOf } from "./received.ts";
+import { answering, attached, forwarded, keptLine, lostLine, nameOf } from "./received.ts";
 import type { Held, Sent } from "./received.ts";
 
 type Chat = { id: number; type?: string };
@@ -181,7 +181,9 @@ async function heard(update: Update, pairing: Pairing, told: Set<string>): Promi
     if (words === "/start" || (words === "" && came === null)) {
       return reply(words === "" ? ONLY_TEXT : YOURS);
     }
-    const stop = STOP.exec(words);
+    // What somebody else wrote is no command, and names no agent.
+    const passed = forwarded(message);
+    const stop = passed === "" ? STOP.exec(words) : null;
     if (stop !== null) {
       // Iris ends the run if there is one. Said here at once, either way: the person asked.
       const who = stop[1] ?? AGENT;
@@ -189,9 +191,9 @@ async function heard(update: Update, pairing: Pairing, told: Set<string>): Promi
       return reply(`${who} is asked to stop what it is doing now. What you write next it reads as usual.`);
     }
     // "@name ..." is for the agent of that name. Anything else is for the bot's own agent.
-    const named = /^@([\w-]+)\s+([\s\S]+)$/.exec(words);
+    const named = passed === "" ? /^@([\w-]+)\s+([\s\S]+)$/.exec(words) : null;
     const file = came === null ? "" : await kept(came, update.update_id, reply);
-    const said = [answering(message, lastSent()), file, named?.[2] ?? words];
+    const said = [answering(message, lastSent()), passed, file, named?.[2] ?? words];
     const all = said.filter((part) => part !== "").join("\n");
     const sentAt = typeof message.date === "number" ? message.date * 1000 : undefined;
     const line = { agent: named?.[1] ?? AGENT, text: all, id: String(update.update_id), sentAt };
@@ -248,9 +250,10 @@ async function deliver(outgoing: Outgoing): Promise<void> {
     }
     return;
   }
-  // Iris itself, about this channel: here, that nobody has the name a message was for.
+  // Iris itself, and no agent. Without an id it answers what was just written here: nobody has the
+  // name a message was for. With one it says that agents cannot work, or can again.
   if (outgoing.type === "notice") {
-    await ask("sendMessage", { chat_id: chat, text: `${outgoing.text}${WHO}` });
+    await ask("sendMessage", { chat_id: chat, text: `${outgoing.text}${outgoing.id === "" ? WHO : ""}` });
     return;
   }
   // An agent has in hand what the person wrote here: Telegram shows it for a few seconds.

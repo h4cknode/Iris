@@ -84,6 +84,7 @@ export function words(op) {
     return h("span", { class: "prose" }, tag(op.agent, "it"), own, line);
   }
   if (op.kind === "question") return h("span", { class: "prose" }, tag("asks you", "warn"), line);
+  if (op.kind === "notice") return h("span", { class: "prose" }, tag("Iris told you", "warn"), line);
   if (op.kind === "timer") return h(
     "span",
     { class: "prose" },

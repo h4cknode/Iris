@@ -91,6 +91,9 @@ for laying out diagrams in terminal cells.
   A picture or a file sent from the device is kept in the agent's workspace before the message that names it
   (`received.ts`), and reaches the agent as a line of that message (`sent.ts`), as a channel's does. Only
   what was kept there is ever opened again for the device.
+  While its app is closed a device is rung (`bell.ts`): only when, and for what, is decided there. An
+  extension that declares `rings` does it, with the person's own key, so that the server keeps no
+  credential. The words of an agent leave the computer that way only where the person said so in the app.
   `config.ts` is the agents' settings for a device, through the same calls the full screen makes: a rule of what a
   setting may be goes in Iris or in a file the interfaces share, never there.
   `protocol.ts` is types only, and the one file an app takes from Iris.
@@ -131,6 +134,9 @@ for laying out diagrams in terminal cells.
 - A picture is never in the log. A tool that shows one hands back where a copy is kept that will not
   change (`pictures` of its result, `src/runtime/tools/look.ts`), and the model's provider reads the
   file when it sends. Only an agent whose model says it takes pictures (`sees`) is given a tool to look with.
+- A key in what a tool hands back is hidden in one place, before the model reads it and the log keeps it
+  (`src/runtime/tools/secrets.ts`). Only shapes that are a key and nothing else are listed there: one that is
+  also something else would hide what an agent needs, and nobody would know why.
 - A built-in tool keeps its result under `MAX_OUTPUT` by itself and says how to go on:
   the offset to read from, a narrower search, the file in `.iris-output/` that keeps a
   long command output whole. The clip in `src/runtime/tools/index.ts` is the last guard, for
@@ -140,7 +146,15 @@ for laying out diagrams in terminal cells.
   service may refuse a conversation whose earlier part is not what its model reasoned on.
 - A tool that is the agent speaking to its person declares `says`, and the loop
   records what it says. No tool writes an outgoing event itself: only a run
-  that still holds its agent can speak.
+  that still holds its agent can speak. There are two exceptions, and no third is added
+  without a line here. A timer set with `say` lets go, at its time, the words a run left
+  with it (`src/runtime/timers/say.ts`). A notice is Iris's own words, never an agent's.
+- A notice (`src/runtime/notices/`) is what Iris itself tells the person when an agent has no voice,
+  because its model does not answer, or when something is set aside after its last try. It is decided
+  inside the write that ends the run (`finish` in `cycle.ts`), and what was told already is read from
+  the log: open and closed notices, never a flag in memory. One trouble is one notice, whoever it
+  stops. A trouble that passes soon, with nobody waiting, is told to nobody. Only what woke next hears
+  of it: a notice written during a run is never put before a reply that did not see it.
 - What the agent shows for its person to look at and tap is a card: figures, charts, steps, pictures, fields
   and options beside the text of `ask` and `send`. The pieces are few, and none belongs to a service or a
   trade: the agent puts together what the case needs, and a new service needs no new piece. A picture stays a
@@ -161,13 +175,19 @@ for laying out diagrams in terminal cells.
   model in a request of its own (`src/runtime/loop/assent.ts`) that holds only what was asked
   and what was answered. Anything but a clear yes is a no. What it read is recorded as an
   `assent` step before anything is done on it, and the blocks read that step, never the
-  words. An ordinary question is not read: the agent reads its answer itself. With another
-  question open in the conversation, words sent to neither in particular are no yes.
+  words. An ordinary question is not read: the agent reads its answer itself. Words that name no
+  question are no yes where they may be for something else: another question is open, or they were
+  told something after this one, here or by another conversation on the same channel (`several`, set
+  at intake). The agent is told it was that, and never that they said no.
 - Draft assignments pin a trusted connector in the log. Preserve its boundary across retries, approvals,
   profile changes and other turns in the conversation. Scoped tool decisions require the ID-bound UI or SDK action.
   Never interpret a portal response as user consent. Store the exact review with the draft result.
 - Timer and settings panels use the same facade as the chat commands. Keep selection by timer ID,
   and update an edited occurrence in place under the log transaction while it is still current.
+- What an agent cannot see of what wakes it again and again is recorded by the loop as a step, once
+  (`src/runtime/loop/rounds.ts`): that what the person answers came from a timer that repeats
+  (`comes_round`), and that one thing woke it many times for nothing (`went_unheard`). Either tells it
+  where it stands and decides nothing.
 - A turn of a timer that passes and wakes nobody is recorded with its reason (`timer_skipped`), before the
   schedule moves past it. Pausing and running now belong to the person: no tool of an agent does either.
 - A timer is shown to a person by its title, never by the start of its task cut where the row ends. A view of the
@@ -190,13 +210,21 @@ for laying out diagrams in terminal cells.
   for the `full-access` profile that is a word, not a wall. Agent discovery is
   read-only, and
   session discovery uses the caller’s own ID. Authorize outgoing mail from
-  the current human request or an active, user-approved flow in that thread.
+  the current human request or an active, user-approved flow in that thread. What the person asks for
+  in words of their own is a request too: the agent's model reads them against the letter as it would
+  go, in a request that holds nothing else (`src/runtime/loop/errand.ts`), and only that letter is
+  allowed. A yes to a call and an answer go on with what they had asked for (`heardIn` in
+  `src/runtime/inbox/peers.ts`). Words that may answer more than one open question ask for no letter,
+  and another agent is told only what they are known to belong to.
   A standing leave (`Delegate on your own`, until `Stop delegating`) lets the
   agent it was said to choose recipient and text; it is never a worker's.
   Pin recipient identity and exact text. Consume the event authorization in
   the delivery transaction. Private replies use only the job’s return address.
   A final report carries what the worker's log holds of the job (`did`): the
   tools it used, counted. Iris writes it, never the worker.
+  A letter that the person's message set off carries those words (`person`), taken from the log by code,
+  never by whoever writes it: they are shown under it as theirs, and are no yes to a call. Of a peer an
+  agent is told whether it can take work up now (`peers.ts`), never what it does or asked.
 - Already queued repository reviews retain their pinned checkout and built-in
   file readers until they finish.
 - A `send` marked final delivers the turn’s answer. An ordinary progress
@@ -288,8 +316,13 @@ for laying out diagrams in terminal cells.
   named by the home, or by `models/default.json`. What the home asks of every model (`effort`, `maxTokens`)
   goes to its program with the request. A provider's program keeps its
   own credentials in its folder; nothing of them passes through the core. It never waits or tries
-  again by itself: its exit code says whether asking again may help, and how often is decided
-  once for all of them, in `src/runtime/extensions/service.ts`. An
+  again by itself: its exit code says whether asking again may help, or that only the person can put
+  it right (77), and how often is decided once for all of them, in
+  `src/runtime/extensions/service.ts`. The last line it writes is read by the person as it is: it says
+  what to do. What a service refused of a request it says too (`refused`), so that one picture does not
+  stop an agent for good. What a model writes between two tools goes in the `text` of its reply, also
+  where its service sends it apart: it is all a person sees of the work, and what a request that waits
+  for their yes says it is for (`why`, never read as part of what they allow). An
   agent works with the model its person gave it, and a model that is not there
   fails the run with what to do, instead of the agent not waking. A provider declaring
   `catalog: true` implements `run catalog` and atomically replaces `models.json` in
@@ -308,7 +341,7 @@ for laying out diagrams in terminal cells.
 - A new capability is a new folder, not edits scattered across existing files.
 - No service is wired into the core. A channel to one, a tool of the person's
   own, or a model provider is an extension: a description and one program, that
-  handles its declared operations (a tool by its name, `listen`, `deliver`,
+  handles its declared operations (a tool by its name, `listen`, `deliver`, `ring`,
   `model`, `catalog`, `login`, `logout`). `src/extensions/` runs the programs and
   `src/runtime/channels/outside.ts` is their adapter to the queues. The ones Iris comes
   with are in `extensions/` at the root and run from there: nothing in `src/`
@@ -339,14 +372,16 @@ for laying out diagrams in terminal cells.
   once or again and again, returns to the conversation it was set in, and a
   check's news to the one it was made in (`made_in`, in the check's folder):
   what was said of it is there. What names no conversation joins the agent's
-  general one, the first its person wrote in (`log.general`): a timer set from
-  the command line, news from a program, a check made before this rule. Only
-  the person opens a conversation: a timer or news opens one just for an
-  agent nobody has written to.
+  general one, the first its person wrote in: a timer set from
+  the command line, news from a program, a check made before this rule. Until they
+  write it is the one kept for their first words (`log.common`), which every interface opens
+  with that agent. Only the person opens another.
 - Time belongs to the timers and events to the checks. To be woken at a
   time, once or again and again, an agent sets a timer, by the rules its
   person sets them by and with no cap of its own: it is always on, and its
-  person sees every timer. A check is for what only a program can tell,
+  person sees every timer. Words that can wait for a better hour are left with one too (`say`):
+  they arrive with no model, and are seen and cancelled like any timer. There is no queue of
+  messages for later beside the timers. A check is for what only a program can tell,
   whether something happened. Two ways to do one thing confuse a model: when
   what an agent is told offers one, say there which of the two it is for:
   `set_timer` and `make_tool` each do.

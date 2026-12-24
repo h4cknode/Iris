@@ -100,9 +100,8 @@ function reaching(tool: Tool, channels: readonly string[]): Tool {
   const via = {
     type: "string" as const,
     description:
-      `Where it reaches them: ${ways.join(", ")}. The terminal is seen when they next open Iris; ` +
-      "the others reach them now, wherever they are. Left out, it goes where this conversation " +
-      "is held. Follow what they have told you about where they want to hear what.",
+      `Where it reaches them: ${ways.join(", ")}. Left out, it goes where this conversation is held. ` +
+      "Follow what they have told you about where they want to hear what.",
   };
   return {
     ...tool,

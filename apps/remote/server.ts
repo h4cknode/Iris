@@ -7,19 +7,19 @@
 import type { ServerWebSocket } from "bun";
 import type { Iris } from "../../src/runtime/iris.ts";
 import { addresses, isPrivate } from "./addresses.ts";
+import { createBells, note } from "./bell.ts";
 import { configure } from "./config.ts";
 import { follow, MOST, sessionOf } from "./follow.ts";
 import type { Following } from "./follow.ts";
-import { holds } from "./jobs.ts";
-import { textOf } from "./messages.ts";
-import { sentIn } from "./sent.ts";
 import { markOf, PORT } from "./place.ts";
 import type { RemotePlace } from "./place.ts";
 import type { AgentRow, Ask, SentFile, Tell } from "./protocol.ts";
+import { rowsOf } from "./rows.ts";
 
-// How often an open conversation is looked at, and how often the list of agents.
+// How often an open conversation is looked at, the list of agents, and what to ring a device for.
 const LOOK_MS = 150;
 const LIST_MS = 1_000;
+const RING_MS = 2_000;
 // How many messages are handed over when a device does not say.
 const PAGE = 60;
 // How long the person at the computer has to answer, and how long a refused address is left out.
@@ -37,15 +37,19 @@ export function openDoor({ iris, place, say }: Door): { port: number; close(): v
   const computer = iris.host.name();
   const lines = new Set<Socket>();
   const refused = new Map<string, number>();
+  const bells = createBells({ iris, place, say });
+  // When each device last spoke with its app on the screen, and whether it was put away since.
+  const present = new Map<string, { heard: number; away: boolean }>();
   let asking = false;
 
   const tell = (socket: Socket) => (what: Tell): void => void socket.send(JSON.stringify(what));
 
   function welcome(socket: Socket, mark: string, key?: string): void {
     socket.data.mark = mark;
+    note(present, mark, "hello", Date.now());
     lines.add(socket);
     tell(socket)({ type: "welcome", computer, id: place.id(), also: addresses(), key });
-    list(socket, rows());
+    list(socket, rowsOf(iris));
   }
   function refuse(socket: Socket, why: string): void {
     tell(socket)({ type: "refused", why, id: place.id() });
@@ -102,23 +106,6 @@ export function openDoor({ iris, place, say }: Door): { port: number; close(): v
     }
   }
 
-  function rows(): AgentRow[] {
-    return iris.agents().map((agent) => {
-      const sessionId = sessionOf(iris, agent.id);
-      const scope = { agentId: agent.id, sessionId };
-      const last = iris.events({ ...scope, type: "message", last: 1 })[0];
-      const run = iris.runs(agent.id, 1).at(-1);
-      const alive = run !== undefined && run.endedAt === null && Date.parse(run.leaseUntil) > Date.now();
-      return {
-        id: agent.id, name: agent.name, about: agent.mission.replace(/\s+/g, " ").slice(0, 140),
-        last: !last ? null
-          : { text: said(textOf(last)).slice(0, 200), at: last.at, seq: last.seq, mine: last.kind === "in" },
-        busy: !alive ? null : run.sessionId === sessionId ? "here" : "elsewhere",
-        asks: iris.asked(agent.id).some((question) => question.sessionId === sessionId),
-        job: holds(iris, agent.id),
-      };
-    });
-  }
   function list(socket: Socket, agents: AgentRow[]): void {
     const text = JSON.stringify(agents);
     if (socket.data.listed === text) return;
@@ -127,6 +114,7 @@ export function openDoor({ iris, place, say }: Door): { port: number; close(): v
   }
 
   function heard(socket: Socket, ask: Ask): void {
+    if (socket.data.mark !== undefined) note(present, socket.data.mark, ask.type, Date.now());
     if (ask.type === "ping") return tell(socket)({ type: "pong" });
     if (ask.type === "hello") {
       if (socket.data.mark !== undefined || socket.data.asking) return;
@@ -146,13 +134,14 @@ export function openDoor({ iris, place, say }: Door): { port: number; close(): v
     }
     if (ask.type === "config") {
       const { id, what } = ask;
-      return void configure(iris, what, ask.given).then((got) => {
+      const done = what === "bell" ? bells.set(mark, ask.given) : configure(iris, what, ask.given);
+      return void done.then((got) => {
         // An agent made or removed is in the list before the device is told that it was done.
-        if (what === "create" || what === "remove") list(socket, rows());
+        if (what === "create" || what === "remove") list(socket, rowsOf(iris));
         tell(socket)({ type: "config", id, got });
       }).catch((error) => tell(socket)({ type: "config", id, why: messageOf(error) }));
     }
-    if (ask.type === "close") {
+    if (ask.type === "close" || ask.type === "away") {
       chat?.close();
       socket.data.chat = undefined;
       return;
@@ -244,7 +233,7 @@ export function openDoor({ iris, place, say }: Door): { port: number; close(): v
   const looking = setInterval(() => each((socket) => socket.data.chat?.look()), LOOK_MS);
   const listing = setInterval(() => {
     if (lines.size === 0) return;
-    const agents = rows();
+    const agents = rowsOf(iris);
     const marks = marksNow();
     each((socket) => {
       // Forgotten at the command line while it was connected: it is out from now.
@@ -252,11 +241,21 @@ export function openDoor({ iris, place, say }: Door): { port: number; close(): v
       else list(socket, agents);
     });
   }, LIST_MS);
+  // Said once and not every two seconds, for as long as it stays the same.
+  let unseen = "";
+  const ringing = setInterval(() => {
+    bells.look(present).then(() => { unseen = ""; }, (error) => {
+      const why = messageOf(error);
+      if (why !== unseen) say(`what to ring a device for could not be looked at: ${why}`);
+      unseen = why;
+    });
+  }, RING_MS);
   return {
     port,
     close() {
       clearInterval(looking);
       clearInterval(listing);
+      clearInterval(ringing);
       for (const socket of lines) socket.data.chat?.close();
       void server.stop(true);
     },
@@ -264,11 +263,6 @@ export function openDoor({ iris, place, say }: Door): { port: number; close(): v
 }
 
 const messageOf = (error: unknown): string => error instanceof Error ? error.message : String(error);
-// A message in the list of agents: the files it brought are named, not the lines that tell the agent.
-function said(text: string): string {
-  const { text: words, files } = sentIn(text);
-  return [words, ...files.map((file) => file.name)].filter((each) => each !== "").join(" · ");
-}
 
 // A browser says which page is asking (`Origin`). A page of another site, open on a machine of this
 // network, is refused before it can ask anything: only one served from the address it calls may come
@@ -289,7 +283,7 @@ function askOf(text: string): Ask {
   const needs: Record<Ask["type"], readonly string[]> = {
     hello: ["device"], open: ["agent"], close: [], send: ["agent", "id", "text"],
     decide: ["agent", "question"], choose: ["agent", "card"], stop: ["agent"], retry: ["agent"],
-    config: ["id", "what"], leave: [], ping: [],
+    config: ["id", "what"], away: [], leave: [], ping: [],
   };
   const type = String(ask?.type);
   if (!Object.hasOwn(needs, type)) throw new Error("This message is not known here.");

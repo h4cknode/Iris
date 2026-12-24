@@ -9,8 +9,6 @@ import { messagesOf } from "./messages.ts";
 import type { ChatMessage, SentFile, Tell } from "./protocol.ts";
 import { linesOf } from "./received.ts";
 
-// The conversation a device opens with an agent nobody has written to yet.
-const FIRST = "remote";
 /** The most messages of a conversation a device is shown. */
 export const MOST = 20_000;
 // How far back the tools of a run are shown too, in entries of the log. Before that, what was said:
@@ -19,9 +17,10 @@ const STEPS = 800;
 
 /**
  * The conversation a device has with an agent: its general one, wherever its person began it. What
- * was said on another channel is there, and the agent goes on from it.
+ * was said on another channel is there, and the agent goes on from it. Before they wrote at all, what the
+ * agent's timers and news brought is there.
  */
-export const sessionOf = (iris: Iris, agentId: string): string => iris.general(agentId) ?? FIRST;
+export const sessionOf = (iris: Pick<Iris, "common">, agentId: string): string => iris.common(agentId);
 
 /** An open conversation. `look` says what is new in it, and is called a few times a second. */
 export type Following = {
@@ -84,11 +83,14 @@ export function follow(iris: Iris, agent: Agent, last: number, tell: (what: Tell
     const waiting = iris.asked(agent.id)
       .filter((question) => question.sessionId === sessionId)
       .map((question) => question.id);
+    const queued = iris.events({ ...scope, kind: "in", type: "message", state: "pending" })
+      .map(({ id }) => id);
     const busy = busyOf(iris);
-    const now = JSON.stringify([cursor, run, waiting, working, [...busy]]);
+    const now = JSON.stringify([cursor, run, waiting, queued, working, [...busy]]);
     if (now === was) return;
     was = now;
-    const messages = messagesOf(events, { byPerson, busy, waiting: new Set(waiting), flight: run });
+    const messages = messagesOf(events,
+      { byPerson, busy, waiting: new Set(waiting), queued: new Set(queued), flight: run });
     const changed: ChatMessage[] = [];
     for (const message of messages) {
       const text = JSON.stringify(message);
@@ -130,7 +132,7 @@ export function follow(iris: Iris, agent: Agent, last: number, tell: (what: Tell
   };
 }
 
-// The last `last` messages with the questions between them, and every entry of the recent ones.
+// The last `last` messages with what was asked and noticed between them, and every entry of the recent ones.
 function pageOf(
   iris: Iris, scope: { agentId: string; sessionId: string }, last: number,
 ): { events: Event[]; earlier: boolean } {
@@ -139,8 +141,8 @@ function pageOf(
   const first = said.length === last ? said[0]!.seq : 0;
   const recent = iris.events({ ...scope, last: STEPS }).filter((event) => event.seq >= first);
   const from = recent[0]?.seq ?? 0;
-  const asked = iris.events({ ...scope, type: "question", afterSeq: first });
-  const old = [...said, ...asked].filter((event) => event.seq < from)
+  const others = ["question", "notice"].flatMap((type) => iris.events({ ...scope, type, afterSeq: first }));
+  const old = [...said, ...others].filter((event) => event.seq < from)
     .sort((one, other) => one.seq - other.seq);
   return { events: [...old, ...recent], earlier };
 }

@@ -4,7 +4,8 @@
  * limit the plan offers is named and never used: using one spends something of the person's.
  */
 import type { Credentials } from "./account.ts";
-import { Plain, fresh, number, plainly, record, renew, text, unreached } from "./account.ts";
+import { fresh, number, plainly, record, renew, text, unreached } from "./account.ts";
+import { Plain } from "./failures.ts";
 
 const USAGE = process.env.CHATGPT_USAGE ?? "https://chatgpt.com/backend-api/wham/usage";
 

@@ -10,7 +10,7 @@
  * business: plain.ts prints it as a command line does, and a full-screen interface draws its own.
  * contract.ts holds what an interface is given: the terminal, and the pieces it is shown.
  */
-import type { AgentLetter, Event, Failed, Message, ModelReply, Question } from "../types.ts";
+import type { AgentLetter, Event, Failed, Message, ModelReply, Notice, Question } from "../types.ts";
 import type { Run, Summary, ToolResult } from "../types.ts";
 import { currentAnswer, predict } from "./suggestions.ts";
 import { lineOf } from "./answer.ts";
@@ -124,10 +124,15 @@ export function createTerminal(parts: TerminalParts): Terminal {
       }
       return;
     }
-    const rest = spoken !== "" && text.startsWith(spoken) ? text.slice(spoken.length) : text;
-    spoken = "";
-    if (rest.trim() !== "") {
-      show({ kind: "message", text: rest.trim() });
+    if (event.type === "notice") {
+      const over = (event.payload as Notice).over !== undefined;
+      show({ kind: "notice", text, ...(over && { over }) });
+    } else {
+      const rest = spoken !== "" && text.startsWith(spoken) ? text.slice(spoken.length) : text;
+      spoken = "";
+      if (rest.trim() !== "") {
+        show({ kind: "message", text: rest.trim() });
+      }
     }
     if (event.state === "pending" && viaOf(event) === undefined) {
       outbox.delivered([event]);
@@ -151,7 +156,8 @@ export function createTerminal(parts: TerminalParts): Terminal {
   };
 
   const fell = (failed: Partial<Failed> | null): void => {
-    show({ kind: "failed", reason: failed?.error ?? "no reason was recorded", again: failed?.again });
+    const { error: reason = "no reason was recorded", again, yours } = failed ?? {};
+    show({ kind: "failed", reason, again, ...(yours && { yours }) });
   };
 
   const handle = (event: Event): void => {

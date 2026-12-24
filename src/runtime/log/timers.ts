@@ -69,8 +69,9 @@ export function timerStore(db: Database, tx: Tx): TimerStore {
           id = crypto.randomUUID().slice(0, 6);
         }
         db.query(
-          `INSERT INTO timers (id, agent_id, text, title, due_at, again, session_id, set_by, created_at, monitor)
-           VALUES ($id, $agentId, $text, $title, $dueAt, $again, $sessionId, $by, $at, $monitor)`,
+          `INSERT INTO timers
+             (id, agent_id, text, title, due_at, again, session_id, set_by, created_at, monitor, says)
+           VALUES ($id, $agentId, $text, $title, $dueAt, $again, $sessionId, $by, $at, $monitor, $says)`,
         ).run({
           id,
           agentId: timer.agentId,
@@ -81,6 +82,7 @@ export function timerStore(db: Database, tx: Tx): TimerStore {
           sessionId: timer.sessionId,
           by: timer.by,
           monitor: timer.monitor ? JSON.stringify(timer.monitor) : null,
+          says: timer.says ? JSON.stringify(timer.says) : null,
           at: new Date().toISOString(),
         });
         const stored = find(id);
@@ -107,9 +109,10 @@ export function timerStore(db: Database, tx: Tx): TimerStore {
       return db.query<TimerRow, string[]>(sql).all(...values).map(toTimer);
     },
 
-    editTimer(id, { text, title, dueAt, again }) {
-      db.query("UPDATE timers SET text = ?, title = ?, due_at = ?, again = ? WHERE id = ?")
-        .run(text, title ?? null, dueAt, again === null ? null : JSON.stringify(again), id);
+    editTimer(id, { text, title, dueAt, again, says }) {
+      db.query("UPDATE timers SET text = ?, title = ?, due_at = ?, again = ?, says = ? WHERE id = ?")
+        .run(text, title ?? null, dueAt, again && JSON.stringify(again),
+          says ? JSON.stringify(says) : null, id);
     },
 
     moveTimer(id: string, dueAt: string): void {

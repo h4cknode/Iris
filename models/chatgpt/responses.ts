@@ -14,7 +14,8 @@
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import type { Credentials } from "./account.ts";
-import { Passing, Plain, number, plainly, record, text, unreached } from "./account.ts";
+import { number, plainly, record, text, unreached } from "./account.ts";
+import { Passing, Plain, Unseen } from "./failures.ts";
 import type { Asked, Call, Reply, Result, Turn } from "./chatgpt.ts";
 
 // What a reply hands back on later requests: the items of the answer, and the model they are for.
@@ -335,14 +336,16 @@ function failure(error: Item, status: number, asked: Asked, kept: Credentials, s
   if (status === 429) {
     return new Passing("ChatGPT asks to slow down.", seconds);
   }
+  const shown = asked.turns.some((turn) => turn.role === "tool" && turn.results.some((one) => one.pictures));
+  const Fault = shown && (status === 413 || /image/i.test(`${code} ${words}`)) ? Unseen : Plain;
   if (status === 0) {
     const line = `ChatGPT could not finish the answer${why}.`;
-    return /server|overloaded|rate_limit|slow_down|timeout/.test(code) ? new Passing(line) : new Plain(line);
+    return /server|overloaded|rate_limit|slow_down|timeout/.test(code) ? new Passing(line) : new Fault(line);
   }
   if (status >= 500) {
     return new Passing(`ChatGPT is failing (${status})${why}.`, seconds);
   }
-  return new Plain(`ChatGPT refuses the request (${status})${why}.`);
+  return new Fault(`ChatGPT refuses the request (${status})${why}.`);
 }
 
 // The plan's limit, and when it lifts. The service says when as a moment, or as seconds from now.

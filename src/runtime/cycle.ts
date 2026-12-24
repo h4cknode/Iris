@@ -6,22 +6,26 @@
  * the next wake finds the run's lease expired, closes it and gives its events back to the inbox.
  */
 import { createHash } from "node:crypto";
-import type { Agent, Batch, Emitted, Event, Inbox, Log, Loop, ModelReply } from "./types.ts";
-import type { Passing, Run, RunOutcome, Summary, WakeResult } from "./types.ts";
+import type { Agent, Batch, Emitted, Event, Inbox, Log, Loop, ModelReply, Notices } from "./types.ts";
+import type { Passing, Run, RunOutcome, Summary, Trouble, WakeResult } from "./types.ts";
 
 /** How long a run holds its agent without a renewal. A live run renews it three times per lease. */
 export const DEFAULT_LEASE_MS = 30_000;
+
+// Why something was set aside that no run lived to say it failed, as a person reads it.
+const CUT_OFF = "Iris was cut off in the middle of it each time.";
 
 // How often a run turns to the log, where one process leaves word for another.
 const LOOK_EVERY_MS = 120;
 
 /**
  * The blocks one wake works with. `quiet` names the conversation an agent with nothing to do is to
- * sum up, when it was left alone with a long one.
+ * sum up, when it was left alone with a long one. `notices` tell the person when no agent can.
  */
 export type Blocks = {
   log: Log; inbox: Inbox; loop: Loop;
   quiet?: (agent: Agent, now: Date) => string | null;
+  notices?: Notices;
 };
 
 /**
@@ -35,8 +39,6 @@ export type WakeOptions = { leaseMs?: number; signal?: AbortSignal };
 export const LEAVING = "leaving";
 
 type Started = { status: "started"; run: Run; batch: Batch; events: Event[] };
-// Why the loop failed. `later` is there when its trouble passes by itself, as `Passing` says.
-type Failure = { error: string; later?: number };
 // How a run ended that did not end by itself. One that `gave` way to the person goes on later.
 type Broken = "failed" | "stopped" | "left" | "gave";
 
@@ -105,7 +107,10 @@ function begin(agent: Agent, blocks: Blocks, leaseMs: number): WakeResult | Star
   if (open !== null) {
     // Its process died or stalled past the lease: close the run and give back what it had claimed.
     log.endRun(open.id, "interrupted");
-    inbox.release(log.events({ agentId: agent.id, runId: open.id, kind: "in", state: "claimed" }));
+    const claimed = log.events({ agentId: agent.id, runId: open.id, kind: "in", state: "claimed" });
+    inbox.release(claimed);
+    // What cuts its process off every time is set aside in the end, and nobody else would say so.
+    blocks.notices?.failed(open, claimed, { error: CUT_OFF });
   }
   const batch = inbox.next(agent.id) ?? leftAlone(agent, blocks);
   if (batch === null) {
@@ -137,7 +142,7 @@ async function work(
   blocks: Blocks,
   signal: AbortSignal | undefined,
   leaseMs: number,
-): Promise<{ failure: Failure | null; asked: boolean; gave: boolean }> {
+): Promise<{ failure: Trouble | null; asked: boolean; gave: boolean }> {
   const { log, loop } = blocks;
   const { run } = start;
   // The loop's own signal: it stops when the caller asks, and when another wake has taken the agent.
@@ -268,8 +273,8 @@ async function work(
   } catch (error) {
     // Broken off with nothing to answer, it leaves the conversation as it was: nothing failed.
     if (start.events.length === 0 && stop.signal.aborted) return { failure: null, asked, gave };
-    const { later } = (error ?? {}) as Partial<Passing>;
-    const failure = { error: error instanceof Error ? error.message : String(error), later };
+    const { later, yours } = (error ?? {}) as Partial<Passing>;
+    const failure = { error: error instanceof Error ? error.message : String(error), later, yours };
     return { failure, asked, gave };
   } finally {
     clearInterval(heartbeat);
@@ -308,7 +313,7 @@ function finish(
   blocks: Blocks,
   run: Run,
   events: readonly Event[],
-  failure: Failure | null,
+  failure: Trouble | null,
   how: Broken,
 ): void {
   const { log, inbox } = blocks;
@@ -322,10 +327,12 @@ function finish(
     // The person is heard first. What woke this run waits in the inbox, to go on from here.
     inbox.release(events, null);
     log.endRun(run.id, outcomeOf(log.events({ agentId: run.agentId, runId: run.id, kind: "out" })));
+    blocks.notices?.worked(run);
   } else if (failure === null || closed) {
     inbox.done(events);
     if (!closed && events.length > 0) inbox.finishWork(run);
     log.endRun(run.id, outcomeOf(log.events({ agentId: run.agentId, runId: run.id, kind: "out" })));
+    if (failure === null) blocks.notices?.worked(run);
   } else if (how === "left") {
     // The process is shutting down: the work is not lost, the next start takes it up again.
     inbox.release(events, null);
@@ -342,10 +349,12 @@ function finish(
     log.append({ ...where, kind: "step", type: "stopped", payload });
     log.endRun(run.id, "stopped");
   } else {
-    // The failure is part of the conversation too: whoever follows it sees why nothing came.
-    const failed = inbox.failed(run, events, failure.error, failure.later);
+    // The failure is part of the conversation too: whoever follows it sees why nothing came. Told by
+    // a notice right there, it is not said again.
+    const failed = inbox.failed(run, events, failure);
+    const told = blocks.notices?.failed(run, events, failed) === true;
     const where = { agentId: run.agentId, sessionId: run.sessionId, runId: run.id };
-    log.append({ ...where, kind: "step", type: "failed", payload: failed });
+    log.append({ ...where, kind: "step", type: "failed", payload: told ? { ...failed, told } : failed });
     log.endRun(run.id, "error", failure.error);
   }
 }

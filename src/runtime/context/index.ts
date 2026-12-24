@@ -16,12 +16,12 @@ import { inPart, preview, RESULT_READER } from "../tools/result-preview.ts";
  * earlier turns is carried over with it, so nothing is rewritten here either: the conversation
  * simply starts again, at the summary.
  */
-import type { Assent, Context, Event, MailFlow, MailOrder, Message, ModelReply } from "../types.ts";
+import type { Assent, Context, Event, Message, ModelReply } from "../types.ts";
 import type { Question, Summary, ToolCall, ToolResult, Turn } from "../types.ts";
 import { lastSaid, saidBefore } from "./said.ts";
 import { systemOf } from "./system.ts";
-import { memoryOf, rulesOf, summedOn, textOf, whereOf } from "./told.ts";
-import { resumedOn, STOPPED_WITH_WORK, waitsOn } from "./told.ts";
+import { mailNotice, memoryOf, noticedOn, roundOn, rulesOf, summedOn, textOf, unheardOn } from "./told.ts";
+import { resumedOn, STOPPED_WITH_WORK, toldLater, waitsOn, whereOf } from "./told.ts";
 
 /** What the model is told about a call that never got a result. */
 export const UNFINISHED =
@@ -32,6 +32,12 @@ export const UNFINISHED =
 export const NOT_APPROVED =
   "Not run. This call needed the person's yes, and they did not give it. Read what they wrote " +
   "before you ask for it again.";
+
+// What it is told when they answered, and it cannot be known that it was this they answered.
+const UNSURE =
+  "Not run. This call needed the person's yes. They wrote after they had been asked or told something else " +
+  "as well, and their words do not say which they answer, so they were not taken as leave. Where they may " +
+  "have meant this call, ask for it again, and say in a line that you were not sure.";
 
 // What the model is told where the person stopped a run.
 const STOPPED = "[The person stopped you here. Leave what you were doing unless they ask for it again.]";
@@ -73,6 +79,12 @@ const SUM_UP = [
 // What the model is told after a summary written with work under way: nobody will prompt it.
 const GO_ON = "[From Iris, not from the person. Go on with the work from where your summary leaves it.]";
 
+// What Iris tells the agent in a step of its own, and how each reads.
+const TOLD: Record<string, (event: Event) => string> = {
+  rules: rulesOf, memory: memoryOf, where: whereOf, comes_round: roundOn, went_unheard: unheardOn,
+  work_waits: waitsOn, resumed: resumedOn,
+};
+
 export { SYSTEM_TEXT } from "./system.ts";
 
 /** Build the context block. `system` is the person's own system text, when they wrote one. */
@@ -93,8 +105,10 @@ function turnsOf(events: readonly Event[], compact: boolean): Turn[] {
   const turns: Turn[] = [];
   const placed = resultsOf(events, compact);
   const taken = takenUp(events);
-  const mail = new Map(events.filter(e => e.kind === "step" && e.replyTo &&
-    ["mail_order", "mail_flow", "mail_notice", "mail_leave"].includes(e.type)).map(e => [e.replyTo, e]));
+  // Only what was recorded before the message was first read. The leave given to one letter later on
+  // would change what the model has read already.
+  const mail = new Map(events.filter(e => e.kind === "step" && e.id === "mail:" + e.replyTo)
+    .map(e => [e.replyTo, e]));
   // What the model read in the person's reply to a request, where no interface marked a yes.
   const leave = new Map(events.filter(e => e.kind === "step" && e.type === "assent")
     .map(e => [(e.payload as Assent).reply, e.payload as Assent]));
@@ -102,6 +116,18 @@ function turnsOf(events: readonly Event[], compact: boolean): Turn[] {
   // yes for them, when there is one.
   let open: ToolCall[] = [];
   let request: Event | null = null;
+  // What the person was told with no run since the last one began: by Iris, or by a timer. It can be
+  // written while a run is at work, between what its model read and what it answered: it is heard where
+  // the next run begins.
+  let apart: Event[] = [];
+  const hearApart = (): void => {
+    if (apart.length === 0) return;
+    settle(UNFINISHED);
+    const [notices, later] = [apart.filter(isNotice), apart.filter((event) => !isNotice(event))];
+    if (notices.length > 0) hear(turns, noticedOn(notices));
+    if (later.length > 0) hear(turns, toldLater(later));
+    apart = [];
+  };
   const settle = (why: string): void => {
     if (open.length > 0) {
       // Every call needs a result before the conversation can go on, so say what is known.
@@ -128,7 +154,8 @@ function turnsOf(events: readonly Event[], compact: boolean): Turn[] {
     }
     // Anything but a yes leaves the calls that waited for one unrun. A yes that left them open
     // was in the hands of a run that died, and what they did is not known.
-    settle(request !== null && !yes ? NOT_APPROVED : UNFINISHED);
+    const why = leave.get(event.id)?.unsure ? UNSURE : NOT_APPROVED;
+    settle(request !== null && !yes ? why : UNFINISHED);
     const notice = mail.get(event.id);
     hear(turns, notice ? textOf(event) + "\n" + mailNotice(notice) : textOf(event));
   };
@@ -140,7 +167,12 @@ function turnsOf(events: readonly Event[], compact: boolean): Turn[] {
         arrive(event);
       }
     } else if (event.type === "woke") {
+      // Before what woke it, unless that is the answer to a request, which decides what waits with it.
+      if (request === null) hearApart();
       (taken.at.get(event) ?? []).forEach(arrive);
+      hearApart();
+    } else if (isNotice(event) || (event.kind === "out" && (event.payload as Message | null)?.timers)) {
+      apart.push(event);
     } else if (event.kind === "out") {
       // Outgoing events repeat what a model reply already said, so they add nothing here. A
       // request is kept in mind: what arrives next decides the calls that wait with it.
@@ -150,15 +182,9 @@ function turnsOf(events: readonly Event[], compact: boolean): Turn[] {
       const { text } = event.payload as { text: string };
       hear(turns, "[Current instructions from Iris. These replace earlier instruction snapshots and house rules.]" +
         (text ? "\n" + text : "\nNo rules and no workspace instructions."));
-    } else if (event.type === "rules") {
+    } else if (Object.hasOwn(TOLD, event.type)) {
       settle(UNFINISHED);
-      hear(turns, rulesOf(event));
-    } else if (event.type === "memory") {
-      settle(UNFINISHED);
-      hear(turns, memoryOf(event));
-    } else if (event.type === "where") {
-      settle(UNFINISHED);
-      hear(turns, whereOf(event));
+      hear(turns, TOLD[event.type]!(event));
     } else if (event.type === "submission_started") {
       hear(turns, "[Iris: submission started. If no receipt follows, read the case on the portal " +
         "to establish its outcome before proposing any further submission.]");
@@ -168,9 +194,6 @@ function turnsOf(events: readonly Event[], compact: boolean): Turn[] {
     } else if (event.type === "stopped") {
       settle(UNFINISHED);
       hear(turns, (event.payload as { work?: true } | null)?.work ? STOPPED_WITH_WORK : STOPPED);
-    } else if (event.type === "work_waits" || event.type === "resumed") {
-      settle(UNFINISHED);
-      hear(turns, event.type === "resumed" ? resumedOn(event) : waitsOn(event));
     } else if (event.type === "summary") {
       // The conversation starts again here. The model is shown that it was asked for a summary,
       // and the summary as its own answer: no earlier turn comes with it, and none is needed.
@@ -203,6 +226,8 @@ function turnsOf(events: readonly Event[], compact: boolean): Turn[] {
   return turns;
 }
 
+const isNotice = (event: Event): boolean => event.kind === "out" && event.type === "notice";
+
 // The incoming events each run was the first to take up, under the step with which it said so.
 function takenUp(events: readonly Event[]): { at: Map<Event, Event[]>; ids: Set<string> } {
   const arrived = new Map(events.filter((event) => event.kind === "in").map((event) => [event.id, event]));
@@ -222,6 +247,11 @@ function takenUp(events: readonly Event[]): { at: Map<Event, Event[]>; ids: Set<
 // one the model had no room for is shown in part, where there is a tool to read the rest: `compact`.
 function resultsOf(events: readonly Event[], compact: boolean): Map<Event, ToolResult[]> {
   const placed = new Map<Event, ToolResult[]>();
+  // Why the pictures of a call are not shown, where the service refused them.
+  const refused = new Map(events.filter(({ type }) => type === "pictures_refused").flatMap(({ payload }) => {
+    const { calls, error } = payload as { calls: string[]; error: string };
+    return calls.map((call) => [call, error] as const);
+  }));
   let current: ToolResult[] = [];
   let expanded = new Set<string>();
   for (const event of events) {
@@ -230,12 +260,21 @@ function resultsOf(events: readonly Event[], compact: boolean): Map<Event, ToolR
       placed.set(event, current);
       expanded = new Set((event.payload as ModelReply).calls.filter(c => c.name === RESULT_READER).map(c => c.id));
     } else if (event.kind === "step" && event.type === "tool_result") {
-      const result = event.payload as ToolResult;
+      const recorded = event.payload as ToolResult;
+      const why = refused.get(recorded.callId);
+      const result = why === undefined ? recorded : unseen(recorded, why);
       const cut = compact && inPart(result, expanded.has(result.callId));
       current.push(cut ? preview(result, event.seq) : result);
     }
   }
   return placed;
+}
+
+// A result whose pictures the model's service would not take: its words, and why there are none.
+function unseen({ pictures: _, ...result }: ToolResult, why: string): ToolResult {
+  const told = "[From Iris: what you looked at is not shown after all, because your model's service " +
+    `refused it: ${why} Make a smaller copy, 1600 pixels on its long side, and look at that.]`;
+  return { ...result, output: `${result.output}\n\n${told}` };
 }
 
 // Something from outside the model. Two in a row become one turn: a provider wants the turns to
@@ -258,20 +297,4 @@ function results(turns: Turn[]): ToolResult[] {
   const turn: Turn = { role: "tool", results: [] };
   turns.push(turn);
   return turn.results;
-}
-
-function mailNotice(event: Event): string {
-  if (event.type === "mail_notice") return "[Runtime: " + (event.payload as { text: string }).text + "]";
-  if (event.type === "mail_leave") {
-    return (event.payload as { on: boolean }).on
-      ? "[Runtime: standing leave given. Until they take it back you may write to other agents on " +
-        "your own: message_agent with to and text.]"
-      : "[Runtime: standing leave taken back. Each letter to another agent needs their word again.]";
-  }
-  if (event.type === "mail_flow") {
-    const { trigger, order } = event.payload as MailFlow;
-    return `[Runtime: message flow ${order ? "saved" : "revoked"} for ${JSON.stringify(trigger)}.]`;
-  }
-  const { name, text } = event.payload as MailOrder;
-  return `[Runtime: send the approved text with message_agent(to=${JSON.stringify(name)}).]\n` + text;
 }

@@ -56,8 +56,10 @@ async function show(place: RemotePlace): Promise<number> {
       console.log(`  ${address}:${place.port()}${isFar(address) ? "  from any network, over your VPN" : ""}`);
     }
   }
-  for (const { name, address, at } of place.devices()) {
-    console.log(`Let in: ${name} (${address}, ${new Date(at).toLocaleString("en-GB")})`);
+  const bells = place.bells();
+  for (const { name, mark, address, at } of place.devices()) {
+    const rung = bells[mark] ? ", rung while the app is closed" : "";
+    console.log(`Let in: ${name} (${address}, ${new Date(at).toLocaleString("en-GB")}${rung})`);
   }
   return 0;
 }

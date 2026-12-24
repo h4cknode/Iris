@@ -9,6 +9,7 @@ import type { ToolCall, ToolResult, ToolSchema, Tools } from "../types.ts";
 import { edit } from "./edit.ts";
 import { list, read, search, write } from "./files.ts";
 import { look } from "./look.ts";
+import { HIDDEN, hidden, WRITES_MARK } from "./secrets.ts";
 import { shellOn } from "./shell.ts";
 import type { Shell } from "./shell.ts";
 import { isAssigned } from "./choices.ts";
@@ -76,7 +77,7 @@ export function createTools(options: {
     specs: () => all().map(({ run: _work, assignment: _selection, ...spec }) => spec),
     async execute(call: ToolCall, signal: AbortSignal): Promise<ToolResult> {
       const told = (given: string, isError: boolean): ToolResult => {
-        const output = clip(given);
+        const output = clip(hidden(given));
         const whole = options.room === undefined || Buffer.byteLength(output) <= options.room();
         return { callId: call.id, output, isError, whole };
       };
@@ -105,6 +106,7 @@ export function createTools(options: {
         // The model's own input goes back to it, so it can see what it sent and try again.
         return fail(JSON.stringify({ INVALID_JSON: JSON.stringify(call.input ?? null), reason: problem }));
       }
+      if (tool.needs !== "read" && JSON.stringify(call.input).includes(HIDDEN)) return fail(WRITES_MARK);
       try {
         const done = await tool.run(call.input as Record<string, unknown>, root, signal,
           options.fullAccess && !options.review);

@@ -13,7 +13,7 @@ export const CLIP = 4000;
 /** What an operation is. The page gives each kind its own look. */
 export type OperationKind =
   | "message_in" | "message_out" | "question" | "mail_in" | "timer" | "news"
-  | "shell" | "tool" | "said" | "failure" | "summary" | "stop" | "pause";
+  | "shell" | "tool" | "said" | "failure" | "summary" | "stop" | "pause" | "notice";
 
 /** One operation, with only what the log holds about it. */
 export type Operation = {
@@ -119,7 +119,8 @@ export function folder(nameOf: (agentId: string) => string): Folder {
   }
 
   function outgoing(row: WatchRow, p: Json, changed: Set<Operation>): Operation {
-    const op = make(row, row.type === "question" ? "question" : "message_out", text(p.text));
+    const kind = row.type === "question" || row.type === "notice" ? row.type : "message_out";
+    const op = make(row, kind, text(p.text));
     if (op.kind === "question") {
       op.state = row.state ?? undefined;
       bySeq.set(row.seq, op);

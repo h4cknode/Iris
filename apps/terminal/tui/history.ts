@@ -112,9 +112,9 @@ export function sessionOption(session: Conversation, named: Named): Option {
   };
 }
 
-export function timerDestination(iris: Iris, timer: Timer): { sessionId: string | null; label: string } {
-  const sessionId = timer.sessionId ?? iris.general(timer.agentId);
-  const first = sessionId && iris.events({ agentId: timer.agentId, sessionId, kind: "in", limit: 1 })[0];
+export function timerDestination(iris: Iris, timer: Timer): { sessionId: string; label: string } {
+  const sessionId = timer.sessionId ?? iris.common(timer.agentId);
+  const first = iris.events({ agentId: timer.agentId, sessionId, kind: "in", limit: 1 })[0];
   const title = first && textOf(first.payload);
   let label = "Agent general";
   if (timer.sessionId) label = title || timer.text;

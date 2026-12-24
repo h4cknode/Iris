@@ -65,6 +65,21 @@ test("with two questions open, a yes in words runs nothing", async () => {
   expect([one.steps(), one.said().at(-1)]).toEqual(["", "Which of the two?"]);
 });
 
+test("a yes after a reminder is no yes to what was asked before it, and the agent is told why", async () => {
+  const one = at([step(1), { text: "Did you mean the photos?" }], { ...TOOLS, profile: "build" });
+  await one.chat.send("Sort the photos.");
+  // Told with no run: the calls that wait hold every other timer of the conversation.
+  const { agent, iris } = one;
+  const says = { agent, text: DENTIST, says: {}, when: "in 1h", by: "agent", sessionId: "s" } as const;
+  iris.timers.runNow(agent, iris.timers.set(says).id);
+  expect(one.said().at(-1)).toBe(DENTIST);
+  await one.chat.send("Yes, I will be there.");
+  expect(read(one)).toMatchObject([{ yes: false, unsure: true }]);
+  expect(one.steps()).toBe("");
+  const results = one.requests.at(-1)!.turns.flatMap((turn) => turn.role === "tool" ? turn.results : []);
+  expect(results.at(-1)?.output).toContain("their words do not say which they answer");
+});
+
 test("a yes given with a control runs what it was for, and leaves the other question open", async () => {
   const one = at([ask, step(1), { text: "Clean." }], { ...TOOLS, profile: "build" });
   await one.chat.send("Sort the photos.");

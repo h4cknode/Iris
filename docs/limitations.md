@@ -45,7 +45,12 @@ What does not work yet, or works with a limit, is written here.
 - In a house that had agents, the assistant appears at the first start, without you
   asking. It's okay until you write to him.
 - An extension turns with your rights, like a command.
-- An agent reads everything in his workspace, including any files with secrets.
+- An agent reads everything in his workspace, including any files with secrets. Private keys and the
+  tokens of common services are hidden from the model and from the log, by their shape. A password has no
+  shape, and neither has many a key: those are read and kept as they are. So is a private key that is locked
+  with a password, when it is printed on a single line. So is what you write to an agent
+  yourself, since it may need the key you give it. What the log held before keeps what it held, and the
+  copy of a long output in `.iris-output/` holds what the command printed.
 - An instruction read in a file may end up among the agent's notes, although never among
   your instructions.
 - An agent whose workspace is Iris itself can change its extensions and code: the
@@ -69,6 +74,13 @@ What does not work yet, or works with a limit, is written here.
 - The words that propose a message to another agent are matched in English, as written:
   `Send to NAME: TEXT`. A proposal the agent translates authorizes nothing, and it has to
   ask again. The yes that follows is in your own words.
+- Whether you asked for a letter to another agent, when you say it in your own words, is the
+  model's reading too, and costs one short request. Taken for a no, the agent proposes the letter
+  and you say yes. Taken for a yes when you had not asked, a letter goes that you did not want: it
+  is in the log and in the conversation of the agent that got it, and it is no yes to a call. What you
+  asked for is followed back through eight answers of yours, and no further. After a choice on a card, with
+  words of yours since the card came, only the choice goes with the letter: the words may be about
+  something else.
 - Whether a reply in words is a yes is the model's reading, not a rule. It can take a
   clear yes for a no: the agent then asks again. A model that is talked into it could take
   a no for a yes: the request shows the exact calls, and the log keeps what was read. The
@@ -78,13 +90,17 @@ What does not work yet, or works with a limit, is written here.
   what they read: `shell 3` can be any command.
 - With `Delegate on your own` no one reads a letter before she leaves: you see it in the
   register. Remains the profile limit, not folder or content.
+- What you wrote goes with a letter whole, up to 8,000 characters a message: also the part of it that is
+  not about that job, and what you added while the work was under way. The agent it goes to may work with
+  another provider's model.
 - The yes applies to a request at a time: there is no "everything".
 - With `ask` also file modifications wait a yes. More actions asked together approve or
   refuse together.
 - `iris send <name> yes` immediately approves: to read the request first there is `iris
   agents`.
-- With more than one question open in a conversation, a yes in words approves nothing, because it
-  may be for the other: the agent asks again. A yes chosen on the request itself counts at once.
+- A yes in words approves nothing when it may be for something else: another question that is open too,
+  or what you were told after this one, such as a reminder. The agent says it was not sure, and asks again.
+  A yes chosen on the request itself counts at once.
 
 **Conversations and memory**
 
@@ -128,8 +144,12 @@ What does not work yet, or works with a limit, is written here.
   the attempts. When its model does not answer, that can take a day. A request that a service
   answers every time with an error of its own, without saying the request is wrong, looks like
   a service that is down: delete the conversation to leave it.
-- A run that fails over a message from a channel is said at the terminal, in the app and in the
-  log, not in that channel. Whoever wrote from there sees only that no reply comes yet.
+- A notice needs a way out. With the computer off or asleep, or no network, nobody is told until it
+  is back. A channel outside gets it then.
+- When a service asks to be paid, a notice names every agent that works with it, one with a model of it
+  that costs nothing too.
+- A picture that a service took once and refuses later is left out from there on: some services
+  then drop the reasoning their model had kept in that conversation.
 - Some models keep signed reasoning in a conversation, and their service accepts it only while
   what came before it is the same. A change to the agent's tools, identity or profile, or a newer
   Iris, makes the service drop that reasoning. The words and the results stay.
@@ -147,7 +167,10 @@ What does not work yet, or works with a limit, is written here.
 - Woken by a timer or a program, an agent reaches you only with `send`. A report it writes as its
   last words instead stays in the log.
 - Delete a conversation also erases the timers set there, the timers included.
-- The general conversation is the first one you wrote, and you don't choose.
+- The general conversation is the first one you wrote, and you don't choose. What an agent said before you
+  ever wrote to it is in the one kept for your first words. When those come from a channel with a
+  conversation of its own, such as Telegram, or from the SDK, that one becomes the general, and the app shows
+  no more what was said before.
 - A control born before this rule does not know where it was born: its news enters the
   general.
 - A shared workspace also shares its conventions. As `AGENTS.md`, or `CLAUDE.md`, Iris accepts a
@@ -158,7 +181,8 @@ What does not work yet, or works with a limit, is written here.
 - Not even the name changes. Where your agent was already called `iris`, the assistant
   remains `iris-2` even if you cancel the other.
 - The model interprets if the person asks for a full-term monitoring. An ordinary
-  recurring timer continues until the cancellation. In `/timers` see the expiration of
+  recurring timer continues until the cancellation: an agent that it wakes for nothing is told so now and
+  then, and what it does about it is its choice. In `/timers` see the expiration of
   the monitors and you can cancel them. An external operation already performed retains
   its effect.
 - A timer follows the computer clock on which Iris turns, not your fuse.
@@ -184,7 +208,8 @@ What does not work yet, or works with a limit, is written here.
 
 - `search` and `edit` only take entire files up to 1 MB: `search` skips the biggest
   without saying so, `edit` refuses them.
-- A picture an agent looks at can be 3.5 MB, and Iris makes none smaller: the agent makes a
+- A picture an agent looks at can be 3.5 MB and 3,000 pixels on its long side, the most a service takes in
+  a conversation that holds many, and Iris makes none smaller: the agent makes a
   smaller copy with its own tools. It stays in the conversation, and is paid for at every
   request, until the conversation is summed up. The copies in `.iris-output/looked/` are never
   removed. A picture the person sends is not shown to the model by itself: the agent is told
@@ -202,6 +227,8 @@ What does not work yet, or works with a limit, is written here.
   makes that conversation grow. If the worker asks its person a question and they write
   about something else instead, that reply is taken for the job's result. A letter from
   another agent is never a yes: approvals come only from the person.
+- An agent sees that another one waits for you, not what it asked. It cannot carry your answer to it: you
+  answer in that agent's conversation.
 - A specialist accepts up to 64 open assignments. When the proxy is occupied, he
   immediately receives the notice and can try again. Expected outcomes fall.
 
@@ -286,10 +313,9 @@ What does not work yet, or works with a limit, is written here.
 - It's a text message from outside. The agent is warned to take it as information and
   not as an order, but nothing controls it first. Whoever the door does not receive an
   answer.
-- An ordinary timer directs alerts to the terminal unless the agent is indicated. The
-  term monitors retain the channel on which the person requested them.
-- If a run fails for a message from a channel, it is not said on that channel: you see
-  it in the screen and in `up.log`.
+- What comes of an ordinary timer is said at the terminal, and in the app, unless the agent names a channel.
+  A check with a deadline keeps the channel it was asked in.
+- What Iris itself says, in a notice or on the screen, is in English.
 - The program of your changed extension to Iris on is taken at the next start. Yours
   can't have the name of a serial.
 - The note of a channel is free text: the screen does not distinguish an invitation to
@@ -338,8 +364,18 @@ What does not work yet, or works with a limit, is written here.
   one it knew, beyond its id, which whoever was on the same network can know.
 - It works on the local network and through a private VPN, not from the open internet. The device learns the
   VPN's address when it is installed and when it connects: one turned on later is known after the next
-  time at home, or typed by hand. With the app closed nothing arrives: there are no notifications,
-  and the list shows what was said when you open it again.
+  time at home, or typed by hand.
+- With the app closed nothing arrives until you set the notifications up. On an iPhone they need a key
+  of a paid Apple developer account, the one the app was built with, and what they show passes through
+  Apple: who wrote and what kind of word it is, and the words too if you ask for them in the app.
+- A phone is rung by one computer, the one its app is connected to. While that computer is off or
+  asleep nobody rings: it is not told that the computer is away.
+- A phone that is not open for you to see is known by its silence, within some twelve seconds: what is
+  written just then can ring although you had it before your eyes.
+- With the app in front on one of your devices none of them rings, and what was on that screen counts as read
+  on all. A tablet left on with the app open keeps your phone silent.
+- A notification of what you answered at the computer stays on the phone until you open the app there. The
+  number on its icon goes down by itself.
 - Work paused to answer you is not marked in the chat: its first part ends there, and it goes on below
   the answer.
 - The chat is text only, and shows one conversation for each agent, the general one. Another, opened at

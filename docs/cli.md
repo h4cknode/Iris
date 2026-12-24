@@ -215,7 +215,7 @@ Read the latest conversation’s events, or choose an existing session. `--ids` 
 
 `iris timer <agent> "<recurrence>" "<task>" --session ID --request EVENT --source RESOURCE --until DEADLINE [--replaces ID]`
 
-Schedule a one-time or recurring wake-up. Examples of timing include `in 30m`, `at 09:00`, `every 2h` and `every monday at 09:00`. With no session, the timer joins the agent’s general conversation. A title is what the calendar of the iPhone app calls it, in at most 60 characters. Without one, the first words of the task are used.
+Schedule a one-time or recurring wake-up. Examples of timing include `in 30m`, `at 09:00`, `every 2h` and `every monday at 09:00`. With no session, the timer joins the agent’s general conversation, or the one kept for your first words when you never wrote to it. A title is what the calendar of the iPhone app calls it, in at most 60 characters. Without one, the first words of the task are used.
 
 A bounded monitor needs a recurring schedule, a source identifying the resource and item, and a deadline such as `2027-01-31` or `friday at 17:00`. Use the ID of the person’s actual request from `iris log <agent> --session ID --ids`. A date without a time includes that entire local day. Use `--replaces` when changing the agreed term of an existing monitor for that source.
 
@@ -261,7 +261,7 @@ Let an app on another device reach your agents over the local network or a priva
 
 `iris status`
 
-Print keeper, minder and resting state as JSON.
+Print keeper, minder and resting state as JSON. `stopped` lists the agents that cannot work now: since when, why, when they go on if that is known, and `yours` when it is for you to put right.
 
 ## delete
 

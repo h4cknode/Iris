@@ -4,6 +4,8 @@ import type { AgentLetter, Assignment, Event, Inbox, Log, MailOrder } from "../t
 import type { Permissions, RunInput, Tool, ToolSchema, ToolSpec } from "../types.ts";
 import { assigned, deliver, deliveredIn, privateSession, report } from "./letters.ts";
 import { flowActive, mailOrder } from "./mail.ts";
+import { heardIn, heldUp, stateOf, wordsUnder } from "./peers.ts";
+import type { PeerParts } from "./peers.ts";
 import { reviewAvailable } from "./reviews.ts";
 
 type CanDelegate = Permissions["canDelegate"];
@@ -27,25 +29,29 @@ export const mailSpecs = {
   },
   list_agents: {
     name: "list_agents", needs: "read", looks: true,
-    description: "Find peers by name, mission, profile and workspace. Eligibility only describes scope.",
+    description: "Find peers by name, mission, profile and workspace, and see whether each can take work " +
+      "up now: free, at work, unable to work and why, or waiting for the person. Eligibility only " +
+      "describes scope.",
     input: fields({}, []),
   },
   message_agent: {
     name: "message_agent", needs: "read",
     description: "Hand private work to another agent, or report on work handed to you. A receipt " +
       "means queued, not done. With no fields: the agents you may write to and this conversation's " +
-      "open assignments. With task alone: that assignment's status or final report. With to: new " +
-      "work for that agent. What goes is the exact message the person authorized, by writing " +
-      "'Send to NAME: TEXT' themselves or through a flow of theirs that matches now. Give text " +
-      "only to say which message you mean: it must be that text, word for word. With their " +
-      "standing leave you choose to and text yourself. With no leave yet, propose the send with " +
-      "ask: make the whole question 'Send to NAME: TEXT', or for a flow " +
+      "open assignments. With task alone: that assignment's status or final report. With to and " +
+      "text: new work for that agent. When the person's message asks, in any words, for that agent " +
+      "to be told, asked or given something, send it at once: they have asked, and need no question " +
+      "first. Iris reads your text against what they wrote, so decide nothing in it that they did " +
+      "not. With their standing leave you choose to and text yourself. When the letter is your own " +
+      "idea, propose it with ask: make the whole question 'Send to NAME: TEXT', or for a flow " +
       "'When I say «PHRASE», send to NAME: TEXT', with nothing before or after it. Their yes " +
       "authorizes exactly that question. 'Send to' and 'When I say' stay in English, as they " +
-      "are matched: NAME, PHRASE and TEXT are in whatever language fits. Write TEXT for a reader " +
-      "who saw nothing of this conversation: the result wanted, what is known, what to bring back. " +
-      "With task and text: a follow-up on an open assignment, " +
-      "in authorized text. In a job you were given, your final answer returns by itself. Before " +
+      "are matched: NAME, PHRASE and TEXT are in whatever language fits. A letter they gave the " +
+      "words of, by writing one of the two themselves or by that yes, goes as it stands: give to " +
+      "alone. Write TEXT for a reader who saw nothing of this conversation: the result wanted, what " +
+      "is known, what to bring back. Iris puts under it, word for word, what the person had just " +
+      "written to you. With task and text: a follow-up on an open assignment, by the same leave. " +
+      "In a job you were given, your final answer returns by itself. Before " +
       "it, give mode and text for an update, a question, a result or a block. After queuing, end " +
       "your turn. The result wakes you in the conversation the work was asked in.",
     input: fields({ to: "Agent name for new work.", task: "Existing job id for a follow-up.",
@@ -92,9 +98,10 @@ export function unavailable(log: Log, input: RunInput, canDelegate: CanDelegate)
 
 /** Build mail tools for exactly this run, so a stale run cannot impersonate the run that replaced it. */
 export function agentTools(
-  log: Log, inbox: Inbox, input: RunInput, canDelegate: CanDelegate,
+  log: Log, inbox: Inbox, input: RunInput, parts: PeerParts,
 ): Tool[] {
   const { agent, run } = input;
+  const { canDelegate } = parts;
   const own = assigned(log, run);
   return [{
     ...mailSpecs.list_sessions,
@@ -107,7 +114,7 @@ export function agentTools(
     async run() {
       return JSON.stringify(log.agents().filter(a => a.id !== agent.id).map(a => ({
         name: a.name, mission: a.mission, profile: a.profile, workspace: a.workspace,
-        eligible: canDelegate(agent, a),
+        eligible: canDelegate(agent, a), ...(!a.isolation && { now: stateOf(log, a, parts) }),
       })));
     },
   }, {
@@ -159,16 +166,20 @@ export function agentTools(
           (monitor.agentId !== agent.id || monitor.sessionId !== run.sessionId)))) {
           throw new Error("Choose an active monitor in this conversation.");
         }
-        const permit = mailOrder(log, input, target.id, args.text === undefined ? undefined : text);
+        const given = args.text === undefined ? undefined : text;
+        const permit = mailOrder(log, input, heardIn(log, input), target.id, given);
         const order = permit.payload as MailOrder;
         const id = "job:" + permit.id;
         const previous = log.event("used:" + permit.id);
         if (previous) return previousDelivery(previous, id);
         const origin = log.event(permit.replyTo!);
         const via = monitor?.monitor?.via ?? (origin?.payload as { via?: string } | undefined)?.via;
-        enqueue(id, { to: target.id, name: target.name, text: order.text, via, flow: order.flow }, monitorId);
+        const work = { to: target.id, name: target.name, text: order.text, via, flow: order.flow };
+        enqueue(id, work, wordsUnder(log, input, order.text), monitorId);
         input.emit({ id: "used:" + permit.id, kind: "step", type: "mail_sent", payload: { task: id } });
-        return `Queued for ${target.name}: ${id}. Completion or failure wakes you here. ` +
+        const held = heldUp(log, target, parts);
+        const late = held === null ? "" : `${target.name} ${held} `;
+        return `Queued for ${target.name}: ${id}. ${late}Completion or failure wakes you here. ` +
           "End your turn. For a deadline or a check on silence, set a one-time timer with this task id.";
       });
     },
@@ -181,7 +192,9 @@ export function agentTools(
     return `Already queued: ${task}.`;
   }
 
-  function enqueue(id: string, work: Assignment, monitorId?: string): void {
+  function enqueue(
+    id: string, work: Assignment, person: AgentLetter["person"], monitorId: string | undefined,
+  ): void {
     if (log.assignments(work.to, "received").length >= 64) throw new Error("Recipient busy. Try later.");
     input.emit({ id, kind: "step", type: "assignment", payload: work, monitorId });
     // The job joins the one conversation its worker has with their person: what it learns there
@@ -189,7 +202,7 @@ export function agentTools(
     // has no such conversation yet, and works in a session of the job's own.
     const sessionId = log.general(work.to) ?? id;
     deliver(inbox.add, agent, { agentId: work.to, sessionId }, "in:" + id, id, "request", work.text,
-      undefined, monitorId, undefined, true);
+      undefined, monitorId, undefined, true, person);
   }
 
   function describe(job: Event, readReport = false): string {
@@ -205,7 +218,11 @@ export function agentTools(
     const delivery = log.event("in:" + job.id);
     let state = "waiting for a follow-up";
     if (log.openRun(to)?.sessionId === deliveredIn(log, job).sessionId) state = "running";
-    else if (delivery?.state === "pending") state = delivery.attempts ? "waiting for retry" : "queued";
+    else if (delivery?.state === "pending") {
+      const worker = log.agent(to);
+      const held = worker && heldUp(log, worker, parts);
+      state = (delivery.attempts ? "waiting for retry" : "queued") + (held ? `, ${name} ${held}` : "");
+    }
     return `${job.id} · ${name} (${state}): ${text}`;
   }
 
@@ -216,15 +233,17 @@ export function agentTools(
     if ((!worker && !owner) || !task.sessionId) throw new Error("This job belongs to another conversation.");
     if (log.event("final:" + task.id)) return "This assignment is already closed.";
     const mode = requested ?? (worker ? "result" : "update");
+    let person: AgentLetter["person"];
     if (!["update", "question", "result", "blocked"].includes(mode)) throw new Error("Unknown message mode.");
     if (!worker && mode !== "update") throw new Error("Send a follow-up as an update.");
     if (work.flow && !flowActive(log, work.flow)) throw new Error("This flow has been changed or revoked.");
     if (owner) {
       const target = log.agent(work.to);
       if (!target || !canDelegate(agent, target)) throw new Error("The recipient is outside your scope.");
-      const permit = mailOrder(log, input, target.id, text);
+      const permit = mailOrder(log, input, heardIn(log, input), target.id, text);
       const prior = log.event("used:" + permit.id);
       if (prior) return previousDelivery(prior, task.id);
+      person = wordsUnder(log, input, text);
       input.emit({ id: "used:" + permit.id, kind: "step", type: "mail_sent", payload: { task: task.id } });
     }
     const id = "letter:" + key(input, task.id, mode, text);
@@ -238,7 +257,7 @@ export function agentTools(
       const via = worker ? work.via : undefined;
       const kind = mode as AgentLetter["mode"];
       const job = owner ? true : undefined;
-      deliver(inbox.add, agent, dest, id, task.id, kind, text, via, task.monitorId, undefined, job);
+      deliver(inbox.add, agent, dest, id, task.id, kind, text, via, task.monitorId, undefined, job, person);
     }
     return `Delivered to the other agent's inbox for ${task.id} (${mode}).`;
   }

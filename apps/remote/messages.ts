@@ -3,7 +3,7 @@
  * agent one message with what it said and the tools it used, in order. Pure.
  */
 import type {
-  AgentLetter, Assent, Assignment, Event, Failed, Message, ModelReply, Question, ToolCall, ToolResult,
+  AgentLetter, Assent, Assignment, Event, Failed, Message, ModelReply, Notice, Question, ToolCall, ToolResult,
 } from "../../src/runtime/types.ts";
 import type { ChatMessage, ChatPart, HeldCall, LetterMode, Picked } from "./protocol.ts";
 import { sentIn } from "./sent.ts";
@@ -19,6 +19,8 @@ export type Around = {
   busy: ReadonlySet<string>;
   /** The questions that still wait for their answer. */
   waiting: ReadonlySet<string>;
+  /** What the person wrote and no run has taken up yet. */
+  queued?: ReadonlySet<string>;
   /** The run at work on the conversation now, and what it has written of its next words. */
   flight: { runId: string; typing: string } | null;
 };
@@ -96,23 +98,39 @@ export function messagesOf(events: readonly Event[], around: Around): ChatMessag
       const parts: ChatPart[] = text === "" && files.length > 0 ? [] : [{ kind: "text", text }];
       const { id, seq } = event;
       files.forEach(({ name, picture }, at) => parts.push({ kind: "file", id, seq, at, name, picture }));
-      messages.push({ id: event.id, seq: event.seq, at: event.at, from: "person", parts });
+      const queued = around.queued?.has(id) ? { queued: true as const } : {};
+      messages.push({ id, seq, at: event.at, from: "person", parts, ...queued });
+      continue;
+    }
+    if (event.type === "notice") {
+      const { over, aside } = event.payload as Notice;
+      const { id, seq, at } = event;
+      messages.push({ id, seq, at, from: "agent", parts: [{ kind: "text", text: textOf(event) }],
+        notice: over ? "again" : aside ? "aside" : "stopped" });
+      continue;
+    }
+    if (event.kind === "out" && (event.payload as Message | null)?.timers) {
+      const { id, seq, at } = event;
+      const parts: ChatPart[] = [{ kind: "text", text: textOf(event) }];
+      messages.push({ id, seq, at, from: "agent", parts, timer: true });
       continue;
     }
     if (event.runId === null) continue;
     if (event.kind === "out") {
       const message = runMessage(event.runId, event.seq, event.at);
-      const { text, card, final, calls, prepared } = event.payload as Message & Question;
+      const { text, card, final, calls, prepared, why } = event.payload as Message & Question;
       if (final) answered.add(event.runId);
       const { id } = event;
       const waits = event.type !== "question" || around.waiting.has(id);
       if (calls !== undefined) {
+        const purpose = prepared ? text : purposeOf(calls) ?? why;
         // What waits for a yes has not run: the request names it, and it is a tool used only after.
+        // What the agent wrote of it is said there too, and not twice.
         const held = new Set(calls.map((call) => `${message.id}/${call.id}`));
-        message.parts = message.parts.filter((part) => part.kind !== "tool" || !held.has(part.id));
+        message.parts = message.parts.filter((part) => part.kind === "tool" ? !held.has(part.id)
+          : part.kind !== "text" || !part.aside || part.text !== purpose);
         message.parts.push({
-          kind: "request", id, text: prepared ? text : purposeOf(calls), calls: calls.map(heldOf),
-          open: waits, answer: decided.get(id),
+          kind: "request", id, text: purpose, calls: calls.map(heldOf), open: waits, answer: decided.get(id),
         });
       } else if (card !== undefined) {
         const asks = card.options !== undefined || card.fields?.some((field) => field.editable) === true;
@@ -143,8 +161,8 @@ export function messagesOf(events: readonly Event[], around: Around): ChatMessag
     } else if (event.type === "stopped") {
       message.ended = { how: "stopped" };
     } else if (event.type === "failed") {
-      const failed = event.payload as Partial<Failed> | null;
-      if (failed?.told !== true) message.ended = { how: "failed", why: failed?.error, again: failed?.again };
+      const { told, error, again, yours } = (event.payload ?? {}) as Partial<Failed>;
+      if (told !== true) message.ended = { how: "failed", why: error && plainly(error), again, yours };
     }
   }
 
@@ -178,8 +196,9 @@ function answersOf(events: readonly Event[]) {
   const decided = new Map<string, "yes" | "no">();
   for (const event of events) {
     if (event.kind === "step" && event.type === "assent") {
-      const { request, yes } = event.payload as Assent;
-      decided.set(request, yes ? "yes" : "no");
+      const { request, yes, unsure } = event.payload as Assent;
+      // Words that may have been for something else were neither: the agent asks again.
+      if (!unsure) decided.set(request, yes ? "yes" : "no");
     } else if (event.kind === "in" && event.type === "message") {
       const said = event.payload as Message | null;
       if (said?.chosen) {
@@ -194,7 +213,7 @@ function answersOf(events: readonly Event[]) {
   return { chosen, decided };
 }
 
-// What the agent said a command is for, when it was told to say it before running it.
+// What the agent said a command does, when it was told to say it before running it.
 function purposeOf(calls: readonly ToolCall[]): string | undefined {
   const told = calls.flatMap((call) => {
     const { preview } = (call.input ?? {}) as { preview?: unknown };
@@ -213,6 +232,10 @@ function heldOf({ name, input }: ToolCall): HeldCall {
   const detail = only ? said(only[1]) : given.map(([key, value]) => `${key}: ${said(value)}`).join("\n");
   return { name, detail };
 }
+
+// Why a run failed, as a person reads it: without the name of its model's program, which every failure of
+// one begins with, and the number the service gives the reason. The log keeps both.
+const plainly = (error: string): string => error.replace(/^[a-z][\w-]*: /, "").replace(/^\d{3}: /, "");
 
 /** The words of a message, in either direction. */
 export function textOf(event: Event): string {

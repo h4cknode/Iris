@@ -15,22 +15,24 @@ import { drain } from "./cycle.ts";
 import { createExtensions, namedIn, shippedDefault } from "./extensions/index.ts";
 import { keep } from "./hearth.ts";
 import { host } from "./host.ts";
-import { agentTools, agreed, assigned, createInbox, mailSpecs } from "./inbox/index.ts";
-import { scopedNews, runScope, privateSession, proposes, reviewAvailable, unavailable } from "./inbox/index.ts";
+import { agentTools, assigned, createInbox, leaveIn, mailSpecs } from "./inbox/index.ts";
+import { scopedNews, runScope, privateSession, reviewAvailable, unavailable } from "./inbox/index.ts";
 import { openLog } from "./log/index.ts";
 import { contextFor, createLoop, leftLong, limitOf } from "./loop/index.ts";
 import { createMemory } from "./memory/index.ts";
+import { createNotices } from "./notices/index.ts";
 import { createOutbox } from "./outbox/index.ts";
 import { PROFILES, accessFor, createPermissions } from "./permissions/index.ts";
 import { placeAt } from "./place.ts";
 import type { Holder, Minder } from "./place.ts";
-import { createTimers } from "./timers/index.ts";
+import { createTimers, titleOf } from "./timers/index.ts";
 import {
   createTools, DEFAULT_TOOL_ASSIGNMENTS, editedAssignments, isAssigned, toolChoices, validateToolIds, workspaceTools,
 } from "./tools/index.ts";
 import type { Event, SessionScope, ToolScope, AgentDraft, StartupModel, ToolAssignmentChanges, ToolChoice } from "./types.ts";
 import type { Agent, Assignment, Extensions, Host, Log, Memory, Message, Model, Offered } from "./types.ts";
 import type { Loop, Outbox, Profile, RunInput, Timers, Tool, ToolAccess, ToolSpec, Waker } from "./types.ts";
+import type { Notices, Passing } from "./types.ts";
 
 // What an interface needs of the terminal channel, so that it never has to import a block.
 export { macSettings } from "./host.ts";
@@ -44,6 +46,7 @@ type Asked =
   | "agent"
   | "agents"
   | "general"
+  | "common"
   | "sessions"
   | "nameSession"
   | "pinSession"
@@ -55,6 +58,7 @@ type Asked =
   | "setModel"
   | "setWorkspace"
   | "events"
+  | "notices"
   | "run"
   | "runs"
   | "wokenBy"
@@ -106,6 +110,8 @@ export type Iris = Pick<Log, Asked> & {
    * Questions still waiting for the person's reply in their conversation, oldest first.
    */
   asked: Outbox["asked"];
+  /** Why an agent cannot work now, since when, and until when if it is known. Null when it can. */
+  stopped: Notices["stopped"];
   /** A picture an agent showed on a card, a part at a time. */
   picture: Outbox["picture"];
   /**
@@ -116,6 +122,8 @@ export type Iris = Pick<Log, Asked> & {
   /** Give an extension one of its settings. It reaches its program, and nothing else. */
   setExtension: Extensions["set"];
   unsetExtension: Extensions["unset"];
+  /** Ring a device of the person's whose app is closed, through the extension that can. */
+  ring: Extensions["ring"];
   logout: Extensions["logout"];
   /** What this home asks of its models, with the whole name of the one an agent with none works with. */
   defaults(): StartupModel;
@@ -206,7 +214,7 @@ export function openIris(options: {
   const outbox = createOutbox(log);
   const permissions = createPermissions();
   const memory = createMemory({ home: options.home, log, system: SYSTEM_TEXT });
-  const timers = createTimers(log, inbox);
+  const timers = createTimers(log, inbox, () => extensions.channels());
   const shipped = options.shipped ?? join(import.meta.dir, "..", "..", "extensions");
   const sources = options.models ?? join(import.meta.dir, "..", "..", "models");
   const asked = (): { effort?: string; maxTokens?: number } => {
@@ -238,19 +246,24 @@ export function openIris(options: {
   function defaultModel(): Model {
     const name = defaultName();
     const none = "No model is set for this home. See which there are with: iris models";
-    if (name === null) return { name: "none", reply: () => Promise.reject(new Error(none)) };
+    if (name === null) return { name: "none", reply: () => Promise.reject(yours(none)) };
     const found = extensions.models().find((model) => model.name === name);
     const window = log.startup().window;
     if (found !== undefined) return window === undefined ? found : { ...found, window };
-    return { name, reply: () => Promise.reject(new Error(missing(name, "This home"))) };
+    return { name, reply: () => Promise.reject(missing(name)) };
   }
-  // Why a model that was named is not there, and what to do about it.
-  function missing(name: string, who: string): string {
+  // What only the person can put right: the work waits for them, and they are told.
+  function yours(why: string): Error & Passing {
+    return Object.assign(new Error(why), { later: 0, yours: true } as const);
+  }
+  // Why a model that was named is not there, and what to do about it. It reads the same for every agent
+  // the same thing stops, so that their person hears of it once.
+  function missing(name: string): Error & Passing {
     const from = extensions.installed().find((each) => name.startsWith(`${each.name}/`));
-    const lacks = from?.problem ?? "it brings no such model now";
-    const why = from === undefined ? "nothing here brings it" : lacks;
     const how = "Put that right (iris models), or choose another.";
-    return `${who} works with ${name}, which is not there: ${why}. ${how}`;
+    if (from?.problem) return yours(`The models of ${from.name} cannot be used: ${from.problem}. ${how}`);
+    const why = from === undefined ? "nothing here brings it" : "it is not among the models there are now";
+    return yours(`The model ${name} is not there: ${why}. ${how}`);
   }
 
   // The model an agent works with: its own, when a person gave it one, or the one Iris was
@@ -262,7 +275,7 @@ export function openIris(options: {
     if (name === null || name === startup.name) {
       return startup;
     }
-    const gone = (): Promise<never> => Promise.reject(new Error(missing(name, agent.name)));
+    const gone = (): Promise<never> => Promise.reject(missing(name));
     return extensions.models().find((model) => model.name === name) ?? { name, reply: gone };
   };
 
@@ -308,7 +321,7 @@ export function openIris(options: {
   function groups<T extends ToolSpec>(agent: Agent, channels: string[], mail: T[], input?: RunInput, privateJob = false) {
     return {
       Memory: memory.tools(agent, input),
-      Timers: privateJob ? [] : timers.tools(agent, input),
+      Timers: privateJob ? [] : timers.tools(agent, input, channels),
       Channels: privateJob ? [] : outbox.tools(channels),
       Agents: mail,
       Extensions: privateJob && agent.profile === "ask" ? [] : extensions.tools(),
@@ -386,7 +399,7 @@ export function openIris(options: {
     // Built at each wake: the tools work in the agent's own workspace and memory, within the
     // profile it has now.
     const channels = extensions.channels();
-    const mail = agentTools(log, inbox, input, permissions.canDelegate);
+    const mail = agentTools(log, inbox, input, { ...permissions, ...notices, asked: outbox.asked });
     const extra = Object.values(groups(agent, channels, mail, input, privateJob)).flat();
     const thinks = modelOf(agent);
     // A long result its model has no room for is shown in part, and what is left of it read with a
@@ -417,15 +430,25 @@ export function openIris(options: {
     const conversation = createLoop({
       draftConnector,
       instructions: memory.instructions(agent, review?.root ?? agent.workspace),
-      model: thinks, tools, context, suggests: extensions.suggests, memory: review ? undefined : memory, outbox, channels, privateJob,
+      model: thinks, tools, context, suggests: extensions.suggests, memory: review ? undefined : memory,
+      outbox, channels, timers, privateJob,
+      rings: extensions.installed().some(({ rings, problem }) => rings !== undefined && problem === null),
       job: task !== null && problem === null,
-      proposal: { is: proposes, agreed: (reply, question) => agreed(log, reply, question) },
+      proposal: leaveIn(log, input, permissions),
     })(input);
     await Promise.all([conversation, sample]);
   };
   const quiet = (agent: Agent, now: Date): string | null =>
     leftLong(log, agent, () => limitOf(agent, modelOf(agent)), now);
-  const work: Waker = (id, given = {}) => drain(id, { log, inbox, loop, quiet }, { signal: given.signal });
+  // The name of an agent's model, without looking whether it is there: what is not is what is told.
+  const started = (): string => (options.model === undefined ? defaultName() : startupModel().name) ?? "none";
+  const notices = createNotices({
+    log, titleOf, channels: extensions.channels, modelOf: (agent) => agent.model ?? started(),
+  });
+  const blocks = { log, inbox, loop, quiet, notices };
+  const work: Waker = (id, given = {}) => drain(id, blocks, { signal: given.signal });
+  // The person put something right, a sign-in, a key, a model: whoever failed is tried at once.
+  const mended = (): void => log.agents().forEach(({ id }) => log.askAgain(id, true));
 
   // Have an agent woken. One place sets agents to work: when another process keeps them awake the
   // work is that one's, and it notices by itself what was just written to the log. All it needs
@@ -462,16 +485,25 @@ export function openIris(options: {
     agent: log.agent,
     agents: log.agents,
     general: log.general,
+    common: (agentId) => log.common(agentId),
     sessions: log.sessions,
     nameSession: log.nameSession,
     pinSession: log.pinSession,
     sessionMarks: log.sessionMarks,
     setProfile: log.setProfile,
     setContext: log.setContext,
-    setModel: log.setModel,
+    setModel(agentId, name) {
+      const agent = log.setModel(agentId, name);
+      log.askAgain(agentId, true);
+      return agent;
+    },
     setWorkspace: log.setWorkspace,
     startup: log.startup,
-    configureStartup: log.configureStartup,
+    configureStartup(...given) {
+      const model = log.configureStartup(...given);
+      mended();
+      return model;
+    },
     defaults: () => {
       const model = defaultName();
       return { ...log.startup(), ...(model !== null && { model }) };
@@ -484,7 +516,10 @@ export function openIris(options: {
       return [{ name, about: "the one Iris was started with", window }, ...brought.filter(m => !m.unavailable)];
     },
     refreshModels: extensions.refreshModels,
-    login: extensions.login,
+    async login(name, talk, signal) {
+      await extensions.login(name, talk, signal);
+      mended();
+    },
     host: machine,
     home: options.home,
     memory: { folder: memory.folder, rulesFile: memory.rulesFile, conventionsFile: memory.conventionsFile,
@@ -492,10 +527,15 @@ export function openIris(options: {
       instructionFile: memory.instructionFile, saveInstructionFile: memory.saveInstructionFile, recall },
     timers,
     asked: outbox.asked,
+    stopped: notices.stopped,
     picture: outbox.picture,
     extensions: extensions.installed,
-    setExtension: (name, key, value) => log.tx(() => extensions.set(name, key, value)),
+    setExtension: (name, key, value) => log.tx(() => {
+      extensions.set(name, key, value);
+      mended();
+    }),
     unsetExtension: (name, key) => log.tx(() => extensions.unset(name, key)),
+    ring: extensions.ring,
     logout: extensions.logout,
     made: extensions.made,
     personal: extensions.personal,
@@ -579,6 +619,7 @@ export function openIris(options: {
       });
     },
     events: log.events,
+    notices: log.notices,
     run: log.run,
     runs: log.runs,
     wokenBy: log.wokenBy,

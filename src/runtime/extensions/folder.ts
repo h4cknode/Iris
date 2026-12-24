@@ -46,7 +46,7 @@ export type ModelEntry = Pick<Offered, "name" | "free" | "tools" | "unavailable"
  * same way on every system, and the folder needs no program named run. `channel` is a way to
  * reach the person and to hear them; `news` is a program kept listening only to say what happens.
  * `working` is for a channel that can show the person an agent is at work: its `deliver` is then
- * handed a "working" while that is so.
+ * handed a "working" while that is so. `rings` names the service whose devices it can ring.
  */
 export type Manifest = {
   about?: string;
@@ -55,6 +55,7 @@ export type Manifest = {
   working?: boolean;
   suggestionsSetting?: string;
   news?: boolean;
+  rings?: string;
   tools?: ToolEntry[];
   models?: ModelEntry[];
   /** Its models take the pictures a tool shows: its program reads each file a result names. */

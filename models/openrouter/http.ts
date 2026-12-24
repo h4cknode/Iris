@@ -4,8 +4,13 @@ const api = "https://openrouter.ai/api/v1";
 export const NOT_NOW = 75;
 /** And when the answer broke off. Iris asks again after either: the program never waits by itself. */
 export const BROKE_OFF = 74;
+/** And when the person has something to put right first: the key, or the credit. */
+export const YOURS = 77;
 
-/** A failure that may pass. `wait` is how many seconds the service asked to be left alone. */
+/**
+ * A failure that is not of the request: it may pass, or waits for the person, as `exit` says. `wait` is
+ * how many seconds the service asked to be left alone.
+ */
 export class Passing extends Error {
   constructor(message: string, readonly exit: number, readonly wait = 0) { super(message); }
 }
@@ -41,6 +46,7 @@ export function providerError(status: number, body?: ErrorBody, model?: string, 
   }
   const message = `OpenRouter HTTP ${status}${target}: ${reason}`;
   const said = (key ? message.replaceAll(key, "[redacted]") : message).replace(/\s+/g, " ").slice(0, 550);
+  if (status === 401 || status === 402) return new Passing(said, YOURS);
   const passes = status === 408 || status === 429 || status >= 500;
   return passes ? new Passing(said, NOT_NOW, seconds) : new Error(said);
 }
@@ -48,7 +54,7 @@ export function providerError(status: number, body?: ErrorBody, model?: string, 
 /** Ask OpenRouter for something, once. Rejects with what it said, or with why it cannot be reached. */
 export async function request(path: string, body?: { model: string; [key: string]: unknown }): Promise<Response> {
   const key = process.env.OPENROUTER_API_KEY;
-  if (!key) throw new Error("Set OPENROUTER_API_KEY in the OpenRouter extension.");
+  if (!key) throw new Passing("OpenRouter has no key yet: iris set openrouter OPENROUTER_API_KEY", YOURS);
   const init: RequestInit = {
     method: body ? "POST" : "GET", redirect: "error",
     headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json", "X-Title": "Iris" },

@@ -65,19 +65,27 @@ export function plain(write: (text: string) => void): (piece: Shown) => void {
         write(`  (the model is asked again: ${piece.reason})\n`);
         break;
       case "failed": {
-        const [wrong, kept] = failureWords(piece.reason, piece.again);
+        const [wrong, kept] = failureWords(piece.reason, piece.again, piece.yours);
         write(`  ! ${wrong}\n    ${kept}\n`);
         break;
       }
+      case "notice":
+        write(piece.over ? `  (${piece.text})\n` : `  ! ${piece.text}\n`);
+        break;
     }
   };
 }
 
 /**
  * A run that failed, in the words of every terminal: what went wrong, and what becomes of what was
- * sent. `again` is when it is tried again, for a trouble that passes by itself.
+ * sent. `again` is when it is tried again, for a trouble that passes by itself, and `yours` says that
+ * it passes when the person has put it right.
  */
-export function failureWords(reason: string, again?: string): [wrong: string, kept: string] {
+export function failureWords(reason: string, again?: string, yours?: true): [wrong: string, kept: string] {
+  if (yours) {
+    const kept = "What you sent is kept, and goes on by itself once that is put right.";
+    return [`This needs you: ${reason}`, `${kept} Press Enter to try now.`];
+  }
   if (again === undefined) {
     const kept = "What you sent is kept. Press Enter to try again: three tries in all.";
     return [`The run failed: ${reason}`, kept];

@@ -1,0 +1,15 @@
+{
+  "script": "push.ts",
+  "about": "Notifications on your iPhone while the Iris app is closed: an answer, a question, a permission, agents that cannot work. Apple carries them, with a key of your own developer account.",
+  "rings": "apple",
+  "settings": {
+    "APPLE_KEY": {
+      "kind": "text",
+      "about": "the path of the key file Apple gives you once, under the name it has: AuthKey_XXXXXXXXXX.p8. Make it at developer.apple.com, Keys, with Apple Push Notifications service (APNs) on, and keep the file where it can stay"
+    },
+    "APPLE_TEAM": {
+      "kind": "text",
+      "about": "the ten letters and digits of your developer team, at developer.apple.com under Membership"
+    }
+  }
+}

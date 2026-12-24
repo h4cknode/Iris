@@ -19,6 +19,7 @@ const TOPIC = 8_000;
 /** The tool an agent looks into its topics and its earlier conversations with. */
 export function recallTool(log: Log, agent: Agent, stores: Stores, sessionId?: string): Tool {
   function who(event: Event): string {
+    if (event.type === "notice") return "Iris itself";
     if (event.kind === "out") return "you";
     return event.type === "message" ? "the person" : event.type;
   }

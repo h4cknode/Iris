@@ -39,6 +39,8 @@ export function saidBefore(said: readonly string[]): string {
 // What one event adds: words of the person, of another agent, or of its own to one of them. What a
 // timer or a program brought is for the summary: one that comes round often would push the rest out.
 function wordsOf(event: Event): string[] {
+  // Iris itself spoke, and neither of the two.
+  if (event.type === "notice") return [];
   if (event.kind === "out") {
     const text = (event.payload as Message | null)?.text;
     const lead = event.type === "question" ? "You asked them" : "You told them";

@@ -1,6 +1,7 @@
 /**
  * A person's words can authorize one exact letter, the same letter on a named trigger, or, as a
- * standing leave, whatever the agent they said it to decides to send until they take it back.
+ * standing leave, whatever the agent they said it to decides to send until they take it back. A letter
+ * they asked for in words of their own is allowed once those were read (`errand.ts`).
  */
 import { createHash } from "node:crypto";
 import type { Event, Log, MailFlow, MailOrder, Message, Question, RunInput } from "../types.ts";
@@ -19,7 +20,8 @@ export function mayDelegate(log: Log, agentId: string): boolean {
   return (said?.payload as { on?: boolean } | undefined)?.on === true;
 }
 
-function direction(words: string): { name: string; text: string } | undefined {
+/** The letter that is all of what was written, with the name it goes to. */
+export function direction(words: string): { name: string; text: string } | undefined {
   const letter = send.exec(words);
   if (letter) return { name: letter[1]!, text: letter[2]!.trim() };
 }
@@ -98,6 +100,10 @@ export function recordMail(log: Log, event: Event, sessionId: string, proposal?:
           save("mail_notice", { text: "Choose an active timer belonging to this conversation." });
           return;
         }
+        if (t.says) {
+          save("mail_notice", { text: "That timer only tells its words and wakes nobody: choose another." });
+          return;
+        }
       }
       save("mail_flow", { trigger: (clock ? "timer:" : "message:") + edit[1], order });
     } else save("mail_order", order);
@@ -115,8 +121,36 @@ export function recordMail(log: Log, event: Event, sessionId: string, proposal?:
   }
 }
 
-/** Match the current wake only. The unique receipt binds this permission to one dispatch across retries. */
-export function mailOrder(log: Log, input: RunInput, to: string, text?: string): Event {
+/** Where the leave for a letter the person asked for in their own words is kept: for it and no other. */
+export const askedId = (saidId: string, to: string, text: string): string =>
+  "mail:asked:" + marked([saidId, to, text]);
+
+const marked = (what: readonly string[]): string =>
+  createHash("sha256").update(JSON.stringify(what)).digest("hex").slice(0, 32);
+
+/** What allowed this letter, when it went already by the leave of one of these messages of the person. */
+export const goneAlready = (
+  log: Log, heard: readonly Event[], to: string, text: string,
+): Event | undefined =>
+  heard.flatMap(({ id }) => [askedId(id, to, text), "mail:" + id]).flatMap((id) => log.event(id) ?? [])
+    .find(({ id, type, payload }) => type === "mail_order" && (payload as MailOrder).to === to &&
+      (payload as MailOrder).text === text && log.event("used:" + id) !== null);
+
+/** Whether this wake brought words to send `to` as they stand: the person's own, or a flow of theirs. */
+export const givenWords = (log: Log, input: RunInput, to: string): boolean =>
+  input.events.some((event) => {
+    const permit = log.event("mail:" + event.id);
+    return permit?.type === "mail_order" && (permit.payload as MailOrder).to === to;
+  });
+
+/**
+ * What allows a letter in this run. The unique receipt binds it to one dispatch across retries. Words given
+ * to be sent, and a flow, count only in the run they woke. A letter asked for in other words is allowed by
+ * all that was `heard` of the person for this work, up to the last of it.
+ */
+export function mailOrder(
+  log: Log, input: RunInput, heard: readonly Event[], to: string, text?: string,
+): Event {
   let alreadySent: Event | undefined;
   for (const event of input.events) {
     const permit = log.event("mail:" + event.id);
@@ -130,17 +164,22 @@ export function mailOrder(log: Log, input: RunInput, to: string, text?: string):
       alreadySent = permit;
     }
   }
-  if (alreadySent) return alreadySent;
+  const last = heard.at(-1);
+  const asked = text === undefined || last === undefined ? undefined
+    : goneAlready(log, heard, to, text) ?? log.event(askedId(last.id, to, text)) ?? undefined;
+  if (asked ?? alreadySent) return (asked ?? alreadySent)!;
   const woke = input.events[0];
   if (woke && text !== undefined && mayDelegate(log, input.agent.id)) {
     // The person left the choice to this agent. Each letter still gets a permit of its own, so
     // that it is delivered once and the log says what was sent on whose leave.
     const recipient = log.agent(to);
-    const what = JSON.stringify([woke.id, to, text]);
-    const id = "mail:leave:" + createHash("sha256").update(what).digest("hex").slice(0, 32);
+    const id = "mail:leave:" + marked([woke.id, to, text]);
     const order: MailOrder = { to, name: recipient?.name ?? to, text };
     const here = { id, agentId: input.agent.id, sessionId: input.run.sessionId, replyTo: woke.id };
     return log.event(id) ?? log.append({ ...here, kind: "step", type: "mail_order", payload: order });
   }
-  throw new Error("No request or active flow authorizes this message here. Propose the exact send with ask.");
+  throw new Error(givenWords(log, input, to)
+    ? "The words to send were given to you: they go as they stand. Give to alone, with no text."
+    : "Nothing the person wrote to you now asks for this letter, and no flow of theirs covers it. " +
+      "Propose the exact send with ask.");
 }

@@ -105,9 +105,15 @@ async function main(args: string[]): Promise<number> {
       }
       case "runtime":
         return runtime(iris, values);
-      case "status":
-        console.log(JSON.stringify({ awake: iris.awake(), resting: iris.resting(), keeper: iris.keeper(), minder: iris.minder() }));
+      case "status": {
+        const stopped = iris.agents().flatMap((agent) => {
+          const { why, since, again, yours } = iris.stopped(agent) ?? {};
+          return why === undefined ? [] : [{ agent: agent.name, why, since, again, yours }];
+        });
+        console.log(JSON.stringify({ awake: iris.awake(), resting: iris.resting(), keeper: iris.keeper(),
+          minder: iris.minder(), stopped }));
         return 0;
+      }
       case "settings":
         return config.settings(iris, named());
       case "identity":
@@ -243,12 +249,15 @@ async function up(iris: Iris, mark: string): Promise<number> {
 async function talk(iris: Iris, agent: Agent, resume: boolean, message?: string, session?: string,
   requestId?: string): Promise<number> {
   // The agent's last conversation when asked to continue. Otherwise the one where it waits for an
-  // answer, which the next thing said gives. Otherwise a new one.
+  // answer, which the next thing said gives. Otherwise a new one, but for the first words to an agent:
+  // they join what its timers and news brought meanwhile.
   const last = resume ? iris.runs(agent.id, 1).at(-1)?.sessionId : iris.asked(agent.id)[0]?.sessionId;
+  const first = iris.general(agent.id) === null ? iris.common(agent.id) : undefined;
   const show = plain((text) => {
     process.stdout.write(text);
   });
-  const terminal = iris.terminal(agent, { sessionId: session ?? last ?? crypto.randomUUID(), show });
+  const sessionId = session ?? last ?? first ?? crypto.randomUUID();
+  const terminal = iris.terminal(agent, { sessionId, show });
   // Ctrl-C stops the run in flight. With nothing running, it leaves.
   const interruptOr = (leave: () => void) => (): void => {
     if (!terminal.stop()) {

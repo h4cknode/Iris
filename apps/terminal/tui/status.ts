@@ -59,7 +59,11 @@ export function stateOf(
   }
   if (last?.outcome === "error") {
     const why = last.error ?? "no reason was recorded";
-    const again = (steps.findLast((step) => step.type === "failed")?.payload as Failed | undefined)?.again;
+    const failed = steps.findLast((step) => step.type === "failed")?.payload as Failed | undefined;
+    const again = failed?.again;
+    if (failed?.yours) {
+      return { mood: "failed", text: clip(`needs you: ${why}`, width) };
+    }
     if (again !== undefined) {
       // Nothing is asked of the person: it waits for its model, and goes on by itself.
       const left = Date.parse(again) - now;

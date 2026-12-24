@@ -33,6 +33,8 @@ export function list(iris: Iris): number {
   for (const agent of agents) {
     const model = agent.model === null ? "" : `  ${agent.model}`;
     console.log(`${agent.name}  ${agent.profile}${model}  ${agent.workspace}\n  ${agent.mission}`);
+    const stop = iris.stopped(agent);
+    if (stop !== null) console.log(`  cannot work now: ${stop.why}`);
     for (const question of iris.asked(agent.id)) {
       // On one line: a list is read at a glance, and the conversation holds the whole question.
       const text = (question.payload as { text?: unknown } | null)?.text;
@@ -244,7 +246,8 @@ export function extensions(iris: Iris, folder: string): number {
   const all = iris.extensions().filter((each) => !each.source);
   const agents = iris.agents().map((agent) => agent.name);
   for (const each of all) {
-    const brings = [each.channel ? "a channel" : "", ...each.tools.map((tool) => `the tool ${tool}`), modelSummary(each)];
+    const ways = [each.channel ? "a channel" : "", each.rings ? "notifications" : ""];
+    const brings = [...ways, ...each.tools.map((tool) => `the tool ${tool}`), modelSummary(each)];
     const what = brings.filter((part) => part !== "").join(", ") || "nothing";
     console.log(`${each.name}  ${each.problem ?? what}`);
     if (each.about !== "") {

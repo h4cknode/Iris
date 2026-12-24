@@ -54,6 +54,9 @@ export function saidLines(name: string, events: readonly Event[]): string[] {
 function whoOf(name: string, event: Event): string | null {
   const via = (event.payload as { via?: unknown } | null)?.via;
   const on = typeof via === "string" ? `, on ${via}` : "";
+  if (event.type === "notice") {
+    return `Iris itself${on}`;
+  }
   if (event.kind === "out") {
     return `${name}${event.type === "question" ? " asks" : ""}${on}`;
   }

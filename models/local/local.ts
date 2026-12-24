@@ -69,9 +69,13 @@ class Plain extends Error {
 
 // A server that is not up, or is busy, may answer in a while. A reply that broke off can be asked
 // for again. An error of the server's own is neither here: a request can be what makes it fail.
+// A key, an address or a model that is not right waits for the person.
 const NOT_NOW = 75;
 const BROKE_OFF = 74;
-const BUSY = [408, 429, 503];
+const YOURS = 77;
+const ENDS: Record<number, number> = {
+  401: YOURS, 403: YOURS, 404: YOURS, 408: NOT_NOW, 429: NOT_NOW, 503: NOT_NOW,
+};
 
 const URL_ = (process.env.LOCAL_URL ?? "").trim().replace(/\/+$/, "");
 const MODEL = (process.env.LOCAL_MODEL ?? "").trim();
@@ -85,7 +89,8 @@ if (process.argv[2] === "model") {
 
 async function model(): Promise<void> {
   if (URL_ === "" || MODEL === "") {
-    throw new Plain("The local model has no address or no name yet: give it LOCAL_URL and LOCAL_MODEL.");
+    const needs = "The local model has no address or no name yet: give it LOCAL_URL and LOCAL_MODEL.";
+    throw new Plain(needs, YOURS);
   }
   const asked = askedOf(await Bun.stdin.text());
   const tools = asked.tools.map(({ name, description, input }) => {
@@ -107,7 +112,7 @@ async function model(): Promise<void> {
     },
   );
   if (!response.ok) {
-    throw new Plain(await refusal(response), BUSY.includes(response.status) ? NOT_NOW : 1);
+    throw new Plain(await refusal(response), ENDS[response.status] ?? 1);
   }
   const reply = await read(response).catch((error: Error) => {
     throw new Plain(`The model server broke its reply off: ${error.message}`, BROKE_OFF);

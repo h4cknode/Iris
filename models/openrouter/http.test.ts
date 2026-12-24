@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, mock, spyOn, test } from "bun:test";
-import { NOT_NOW, Passing, request } from "./http.ts";
+import { NOT_NOW, Passing, YOURS, request } from "./http.ts";
 
 const originalKey = process.env.OPENROUTER_API_KEY;
 beforeEach(() => { process.env.OPENROUTER_API_KEY = "synthetic-openrouter-key"; });
@@ -38,6 +38,8 @@ test("a request is sent once: a failure says whether it may pass, and how long t
   send.mockRejectedValueOnce(new Error("Unable to connect"));
   const gone = "OpenRouter cannot be reached: Unable to connect";
   expect(await failed()).toMatchObject({ exit: NOT_NOW, message: gone });
-  expect(await sent(402)).not.toBeInstanceOf(Passing);
-  expect(send).toHaveBeenCalledTimes(4);
+  // Only the person can put it right: no credit is left.
+  expect(await sent(402)).toMatchObject({ exit: YOURS });
+  expect(await sent(400)).not.toBeInstanceOf(Passing);
+  expect(send).toHaveBeenCalledTimes(5);
 });

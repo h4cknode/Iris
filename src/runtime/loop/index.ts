@@ -30,11 +30,14 @@
  */
 import type { AgentLetter, Context, Deferred, Emitted, Loop, Memory, Message, Model } from "../types.ts";
 import type { ModelReply, ModelRequest, Outbox, Proposal, Question, RunInput, Summary } from "../types.ts";
-import type { ToolCall, ToolResult, Tools, Turn } from "../types.ts";
+import type { Timers, ToolCall, ToolResult, Tools, Turn } from "../types.ts";
 import { approved, heard } from "./assent.ts";
 import { cardOf, inWords } from "./card.ts";
 import { draftReview, preparedCall, recoverSubmissions, unconfirmed, wasPrepared } from "./draft.ts";
+import { runErrand } from "./errand.ts";
 import { due, limitOf, readFrom, sizeOf } from "./length.ts";
+import { leftOut } from "./refused.ts";
+import { comesRound, wentUnheard } from "./rounds.ts";
 import { TERMINAL, instructionsChanged, recollect, standing } from "./told.ts";
 
 export { CONTEXT, contextFor, limitOf } from "./length.ts";
@@ -45,8 +48,8 @@ export { leftLong } from "./quiet.ts";
  * `channels` are the ways to reach the person besides the terminal: with any, the agent is told
  * where what woke it came from and where what it says goes. `outbox` says where the conversation
  * is held, and how much the agent wrote to its person lately without being asked. `proposal` is
- * what the inbox knows of a send the agent proposed: whether a question is one, and what the
- * person's yes to it records.
+ * what the inbox knows of the leave a letter to another agent needs. `timers` says which of them come
+ * round again.
  */
 export type LoopParts = {
   model: Model;
@@ -57,6 +60,9 @@ export type LoopParts = {
   memory?: Pick<Memory, "recall" | "said">;
   outbox?: Pick<Outbox, "held" | "remote" | "unasked">;
   channels?: readonly string[];
+  /** Something here can ring the phone of the person while they are away from Iris. */
+  rings?: boolean;
+  timers?: Pick<Timers, "round">;
   privateJob?: boolean;
   /** The run works a job another agent gave, here or in a session of the job's own. */
   job?: boolean;
@@ -151,7 +157,10 @@ export function createLoop(parts: LoopParts): Loop {
       const unheard = woke === undefined && letter === undefined;
       emit({ kind: "step", type: "resumed", payload: unheard ? { unheard } : null });
     }
-    if (context.build({ agent: input.agent, events: input.history() }).turns.at(-1)?.role === "assistant") {
+    // What the person was told with no run, by Iris or by a timer, wakes nobody and asks for no answer.
+    const heardBefore = input.history().filter(({ kind, type, payload }) =>
+      kind !== "out" || (type !== "notice" && !(payload as Message | null)?.timers));
+    if (context.build({ agent: input.agent, events: heardBefore }).turns.at(-1)?.role === "assistant") {
       // What woke this run was already heard by an earlier one, which answered: nothing is new.
       return;
     }
@@ -172,6 +181,10 @@ export function createLoop(parts: LoopParts): Loop {
     if (where !== null) {
       emit({ kind: "step", type: "where", payload: where });
     }
+    const round = comesRound(input, parts.timers);
+    if (round !== null) emit({ kind: "step", type: "comes_round", payload: round });
+    const unheard = wentUnheard(input);
+    if (unheard !== null) emit({ kind: "step", type: "went_unheard", payload: unheard });
     // What the person answered in words to a request, or to a send the agent proposed, is read by
     // the model, and recorded before anything is done on it.
     const read = await heard(input, model, emit, parts.proposal);
@@ -221,7 +234,12 @@ export function createLoop(parts: LoopParts): Loop {
         input.thinking(thought);
       };
       const watched = { signal: input.signal, onText, onThinking };
-      const reply = await model.reply({ system, turns, tools: specs, ...watched });
+      const reply = await model.reply({ system, turns, tools: specs, ...watched }).catch((error: unknown) => {
+        if (!leftOut(error, turns, emit)) throw error;
+        return null;
+      });
+      // A picture was refused: asked again without it.
+      if (reply === null) continue;
       if (reply.stop === "refused") {
         // Kept out of the conversation: there is nothing in it for the model to continue from.
         emit({ kind: "step", type: "refusal", payload: { model: reply.model, note: reply.note } });
@@ -267,6 +285,8 @@ export function createLoop(parts: LoopParts): Loop {
       const waiting: ToolCall[] = [];
       for (const call of reply.calls) {
         input.check();
+        // A letter to another agent that the person has just asked for needs no other yes of theirs.
+        await runErrand(call, input, model, emit, parts.proposal);
         const result = await tools.execute(call, input.signal);
         if ("deferred" in result) {
           // Put off: it has no result until the person has answered.
@@ -308,7 +328,7 @@ export function createLoop(parts: LoopParts): Loop {
         if (parts.draftConnector) {
           draftReview(input, parts.draftConnector, waiting, origin);
         } else {
-          out("question", requestFor(waiting));
+          out("question", requestFor(waiting, reply.text));
         }
       } else {
         // They have their full answer. Work done from here on would end in a report nobody receives.
@@ -339,9 +359,11 @@ function resultOf(call: ToolCall, outcome: ToolResult | Deferred): ToolResult {
   return "deferred" in outcome ? { callId: call.id, output: "Not run.", isError: true } : outcome;
 }
 
-// What the person is asked, with the calls kept beside it: they see exactly what a yes will run.
-function requestFor(calls: ToolCall[]): Question {
-  return { text: `Can I run this?\n${calls.map(callInWords).join("\n")}`, calls };
+// What the person is asked, with the calls kept beside it: they see exactly what a yes will run, and
+// what the agent wrote as it asked for them.
+function requestFor(calls: ToolCall[], wrote: string): Question {
+  const why = wrote.trim();
+  return { text: `Can I run this?\n${calls.map(callInWords).join("\n")}`, calls, ...(why && { why }) };
 }
 
 // A call in words: the tool and all it was given. One value is said alone, several by name.

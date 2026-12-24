@@ -37,7 +37,9 @@ export function recollect(memory: Pick<Memory, "recall" | "said">, input: RunInp
  * writing at it. `woke` is the way the message that woke the run came through, null when nobody wrote.
  */
 export function standing(
-  parts: { outbox?: Pick<Outbox, "held" | "remote" | "unasked">; channels?: readonly string[] },
+  parts: {
+    outbox?: Pick<Outbox, "held" | "remote" | "unasked">; channels?: readonly string[]; rings?: boolean;
+  },
   input: RunInput,
   woke: string | null,
   origin?: string,
@@ -60,6 +62,9 @@ export function standing(
   const where: Where = { ways: [TERMINAL, ...channels], woke, held, to: woke ?? origin ?? TERMINAL };
   if (remote) {
     where.remote = true;
+  }
+  if (parts.rings === true && channels.length > 0) {
+    where.rings = true;
   }
   if (unasked !== undefined) {
     where.unasked = unasked;

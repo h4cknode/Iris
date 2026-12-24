@@ -3,12 +3,16 @@
  * has with their person; one that cannot (a review, a worker nobody wrote to) has a session named
  * by its id.
  */
-import type { Agent, AgentLetter, Assignment, Event, Inbox, Log, ModelReply, Run } from "../types.ts";
-import type { ToolResult } from "../types.ts";
+import type { Agent, AgentLetter, Assignment, Event, Inbox, Log, Message, ModelReply } from "../types.ts";
+import type { Run, ToolResult } from "../types.ts";
 import { flowActive } from "./mail.ts";
 import { reviewAvailable } from "./reviews.ts";
 
 type Add = Inbox["add"];
+// How far back the questions that a message closes are looked for: among so many questions and messages.
+const REACH = 200;
+/** How many answers in a row work is followed back through, to what it was begun by. */
+export const STEPS_BACK = 8;
 
 /** Look up the actual initial delivery. User and extension session names are otherwise unrestricted. */
 export function privateSession(log: Log, run: Pick<Run, "agentId" | "sessionId">): boolean {
@@ -40,20 +44,44 @@ function taken(log: Log, run: Run, depth: number): Event | null {
     const mine = task?.type === "assignment" && (task.payload as Assignment).to === run.agentId;
     if (task && mine && log.event("final:" + task.id) === null) return task;
   }
-  if (depth >= 8 || !woke.some((event) => event.type === "message" || event.type === "answer")) return null;
-  const here = { agentId: run.agentId, sessionId: run.sessionId, kind: "out", type: "question" } as const;
-  const asked = log.events(here).findLast((each) => each.runId !== run.id && each.seq < woke[0]!.seq);
-  const before = asked?.runId ? log.run(asked.runId) : null;
-  return before ? taken(log, before, depth + 1) : null;
+  if (depth >= STEPS_BACK) return null;
+  for (const question of woke.flatMap((event) => answeredBy(log, event))) {
+    const before = question.runId === run.id || !question.runId ? null : log.run(question.runId);
+    const task = before && taken(log, before, depth + 1);
+    if (task) return task;
+  }
+  return null;
 }
+
+/**
+ * The questions that words of the person close: the one they name, or else all that were open when they
+ * came, the newest first. With one of a job among those, the job goes on in the run that hears them.
+ */
+export function answeredBy(log: Log, event: Event): Event[] {
+  if (event.type !== "message" && event.type !== "answer") return [];
+  const named = event.replyTo === null ? null : log.event(event.replyTo);
+  if (named?.type === "question" && named.sessionId === event.sessionId) return [named];
+  const here = { agentId: event.agentId, sessionId: event.sessionId!, last: REACH };
+  // Asked for by their kind: a timer that wakes the agent every few minutes would fill any reach.
+  const heard = ["message", "answer"].flatMap((type) => log.events({ ...here, kind: "in", type }))
+    .filter((each) => each.seq < event.seq);
+  const since = Math.max(0, ...heard.filter((each) => each.replyTo === null).map(({ seq }) => seq));
+  const closed = new Set(heard.map((each) => each.replyTo));
+  return log.events({ ...here, kind: "out", type: "question" })
+    .filter((each) => each.seq > since && each.seq < event.seq && !closed.has(each.id)).toReversed();
+}
+
+/** Whether a message that names no question came while more than one was open: it may answer any of them. */
+export const mayAnswerMore = (log: Log, event: Event): boolean => event.replyTo === null &&
+  ((event.payload as Message | null)?.several === true || answeredBy(log, event).length > 1);
 
 /** Send one internal letter. A retry of the same operation records the original letter once. */
 export function deliver(
   add: Add, from: Agent, destination: { agentId: string; sessionId: string }, id: string,
   task: string, mode: AgentLetter["mode"], text: string, via?: string, monitorId?: string,
-  did?: string, job?: true,
+  did?: string, job?: true, person?: AgentLetter["person"],
 ): void {
-  const payload: AgentLetter = { task, from: from.name, fromId: from.id, mode, text, via, did, job };
+  const payload: AgentLetter = { task, from: from.name, fromId: from.id, mode, text, via, did, job, person };
   add({ ...destination, id, type: "agent", payload, monitorId });
 }
 

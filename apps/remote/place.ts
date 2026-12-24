@@ -6,6 +6,7 @@
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import type { Kept } from "./bell.ts";
 
 /** The port asked for first. When something else holds it, a free one is taken. */
 export const PORT = 4181;
@@ -81,6 +82,10 @@ export function remotePlace(home: string) {
 
     /** Shut out the one device that keeps this key. */
     drop: (mark: string): void => keep(devices().filter((device) => device.mark !== mark)),
+
+    /** How each device is rung while its app is closed, by its mark. Only the server writes them. */
+    bells: (): Record<string, Kept> => JSON.parse(read("bells.json") ?? "{}") as Record<string, Kept>,
+    keepBells: (all: Record<string, Kept>): void => write("bells.json", JSON.stringify(all, null, 2) + "\n"),
 
     /** For a machine with no screen to ask on: the next device that asks soon is let in. */
     allowNext: (): void => write("allow", String(Date.now() + OPEN_MS)),

@@ -63,6 +63,17 @@ export function nextOf(again: Recurrence, due: Date, now: Date): Date {
   return nextAt(again.at, again.days, now > due ? now : due);
 }
 
+/** The last turn that has come by `now` of a schedule that was due at `due`. */
+export function lastOf(again: Recurrence, due: Date, now: Date): Date {
+  if ("everyMs" in again) {
+    const turns = Math.floor(Math.max(0, now.getTime() - due.getTime()) / again.everyMs);
+    return new Date(due.getTime() + turns * again.everyMs);
+  }
+  let last = due;
+  for (let next = nextOf(again, last, last); next <= now; next = nextOf(again, next, next)) last = next;
+  return last;
+}
+
 /** A recurrence in words: "every 30 minutes", "every weekday at 09:00". */
 export function againWords(again: Recurrence): string {
   if ("everyMs" in again) {

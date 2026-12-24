@@ -1,7 +1,8 @@
 /**
  * What a device and the computer say to each other, one JSON message at a time over a WebSocket on
  * the local network or a private VPN. Types only: an app imports this file too, so
- * that the two ends cannot come to mean different things.
+ * that the two ends cannot come to mean different things. It is over 300 lines because it is the one
+ * file an app takes: all the two ends say is here.
  */
 import type {
   Card, CardChart, CardField, CardFigure, CardOption, CardPicture, CardStep, CardTone, Monitor, Offered,
@@ -30,6 +31,8 @@ export type Ask =
   | { type: "retry"; agent: string }
   /** The person looks at the agents' settings, or changes them. Answered once, under the same `id`. */
   | { type: "config"; id: string; what: keyof Config; given: unknown }
+  /** The app was put away: nobody is looking, until something else than a `ping` or a `config` is said. */
+  | { type: "away" }
   /** The person disconnected this device: its key is to open nothing any more. */
   | { type: "leave" }
   | { type: "ping" };
@@ -75,8 +78,22 @@ export type AgentRow = {
   busy: "here" | "elsewhere" | null;
   /** It waits for an answer here. */
   asks: boolean;
+  /** What it waits for, oldest first, as it stands in the conversation. */
+  waits?: Waiting[];
   /** The agent whose job it holds and has not answered yet. */
   job: string | null;
+  /** It cannot work now, and what it is given waits. */
+  stopped?: Stopped;
+};
+/**
+ * Why an agent cannot work, and since when. `again` is when its service said it goes on, and with
+ * `yours` it goes on when the person has put it right.
+ */
+export type Stopped = { why: string; since: string; again?: string; yours?: true };
+
+/** Something an agent asks and has no answer to yet. `message` is what asks it, in the conversation. */
+export type Waiting = {
+  message: string; seq: number; at: string; part: Extract<ChatPart, { kind: "text" | "card" | "request" }>;
 };
 
 /** One message of a conversation: what the person wrote, or all one run of the agent did and said. */
@@ -87,15 +104,24 @@ export type ChatMessage = {
   at: string;
   from: "person" | "agent";
   parts: ChatPart[];
+  /** The person wrote it, and no run has taken it up yet. */
+  queued?: true;
   /** The run is still at work on it. */
   running?: boolean;
   /** It is writing words now, the last of `parts`, and not thinking or using a tool. */
   writing?: boolean;
   /**
    * The run did not end by itself. `again` is when the agent is tried again without anyone asking:
-   * its model does not answer now, and what was sent waits.
+   * its model does not answer now, and what was sent waits. With `yours` it waits for the person.
    */
-  ended?: { how: "stopped" | "failed"; why?: string; again?: string };
+  ended?: { how: "stopped" | "failed"; why?: string; again?: string; yours?: true };
+  /**
+   * Iris itself says it, and not the agent: that agents are `stopped`, that something was set `aside`
+   * after its last try, or that they work `again`.
+   */
+  notice?: "stopped" | "aside" | "again";
+  /** A timer told it at its time, in words the agent had left with it: no run was at work. */
+  timer?: true;
 };
 
 export type ChatPart =
@@ -106,7 +132,10 @@ export type ChatPart =
    * what the person did on it.
    */
   | { kind: "card"; id: string; card: Card; words: string; open: boolean; chosen?: Picked }
-  /** Calls that run only with the person's yes. `text` says what they are for, when the agent did. */
+  /**
+   * Calls that run only with the person's yes. `text` says what they are for, when the agent did. One that
+   * is no longer open and has no `answer` ended with words that may have been for something else.
+   */
   | { kind: "request"; id: string; text?: string; calls: HeldCall[]; open: boolean; answer?: "yes" | "no" }
   | { kind: "tool"; id: string; name: string; about: string; state: "working" | "done" | "failed" }
   /** A file the person sent from the device, the one at place `at` of their message `id`. */
@@ -214,7 +243,19 @@ export type Config = {
   /** With no `workspace` the agent is given a folder of its own, in Iris's home. */
   create: { given: NewAgent; got: { agent: string } };
   remove: { given: { agent: string }; got: null };
+  /**
+   * How this device is rung while its app is closed: only what is given changes. `address` is where
+   * `service` finds the app `app` on it, and an empty one ends it. With `test` it is rung now.
+   */
+  bell: { given: BellAsked; got: BellState };
 };
+
+/** `words` sends what an agent wrote with it. The messages of the agents in `quiet` do not ring. */
+export type BellAsked = {
+  service?: "apple"; address?: string; app?: string; words?: boolean; quiet?: string[]; test?: boolean;
+};
+/** `why` says what is still missing for it, or what went wrong the last time. */
+export type BellState = { on: boolean; words: boolean; quiet: string[]; why?: string };
 
 /** The texts an agent works by: three of its own, and the conventions of the folder it works in. */
 export type FileName = "identity" | "rules" | "system" | "workspace";

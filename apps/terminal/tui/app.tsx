@@ -74,6 +74,13 @@ function Screens({ iris, cwd, home }: AppProps) {
   const open = (agentId: string, wiped = false): void => {
     show({ screen: "chat", agentId, sessionId: crypto.randomUUID(), resumed: false }, wiped);
   };
+  // One nobody has written to is opened where its timers and news go meanwhile: the first words join them.
+  const enter = (agentId: string): void => {
+    if (iris.general(agentId) !== null) return open(agentId);
+    const sessionId = iris.common(agentId);
+    const resumed = iris.events({ agentId, sessionId, limit: 1 }).length > 0;
+    show({ screen: "chat", agentId, sessionId, resumed });
+  };
   if (view.screen === "extensions") {
     // Back to the agent the person was on.
     const back = (): void => show({ screen: "agents", selected: view.from });
@@ -83,7 +90,7 @@ function Screens({ iris, cwd, home }: AppProps) {
     const selected = view.screen === "agents" ? view.selected : undefined;
     const extend = (from?: string): void => show({ screen: "extensions", from });
     const openSession = (agentId: string, sessionId: string) => show({ screen: "chat", agentId, sessionId, resumed: true });
-    const on = { onOpen: open, openSession, onExtensions: extend, onQuit: exit };
+    const on = { onOpen: enter, openSession, onExtensions: extend, onQuit: exit };
     return <Agents iris={iris} cwd={cwd} home={home} selected={selected} {...on} />;
   }
 

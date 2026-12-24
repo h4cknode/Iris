@@ -7,7 +7,7 @@
  * Over 300 lines: what is shown live and what is rebuilt from the log must be laid out alike,
  * so both are kept in this one file.
  */
-import type { Agent, AgentLetter, Event, Failed, ModelReply } from "../../../src/runtime/types.ts";
+import type { Agent, AgentLetter, Event, Failed, ModelReply, Notice } from "../../../src/runtime/types.ts";
 import type { Question, Summary, ToolResult } from "../../../src/runtime/types.ts";
 import { failureWords } from "../../../src/runtime/iris.ts";
 import type { Shown } from "../../../src/runtime/iris.ts";
@@ -138,7 +138,9 @@ export function shown(transcript: Transcript, piece: Shown): Transcript {
       // under the conversation says it, for as long as it lasts.
       return added(finished(transcript), piece.broke ? [brokeOff(piece.reason)] : []);
     case "failed":
-      return added(finished(transcript), [failure(piece.reason, piece.again)]);
+      return added(finished(transcript), [failure(piece.reason, piece.again, piece.yours)]);
+    case "notice":
+      return added(finished(transcript), [notice(piece.text, piece.over === true)]);
   }
 }
 
@@ -149,6 +151,9 @@ export function shown(transcript: Transcript, piece: Shown): Transcript {
 export function itemsOf(events: readonly Event[], answering?: ReadonlySet<string>, spoken = ""): Item[] {
   // What the agent's last reply said. The message that follows repeats it, and is not shown twice.
   return events.flatMap((event) => {
+    if (event.type === "notice") {
+      return [notice(textOf(event.payload), (event.payload as Notice).over !== undefined)];
+    }
     if (event.kind === "out" && event.type !== "question") {
       const text = textOf(event.payload);
       const rest = (spoken !== "" && text.startsWith(spoken) ? text.slice(spoken.length) : text).trim();
@@ -247,8 +252,8 @@ function itemsOfEvent(event: Event, aside: boolean): Item[] {
     return [unsummed((event.payload as { error?: string } | null)?.error ?? "no reason was recorded")];
   }
   if (event.type === "failed") {
-    const failed = event.payload as Partial<Failed> | null;
-    return failed?.told ? [] : [failure(failed?.error ?? "no reason was recorded", failed?.again)];
+    const { told, error = "no reason was recorded", again, yours } = (event.payload ?? {}) as Partial<Failed>;
+    return told ? [] : [failure(error, again, yours)];
   }
   if (event.type === "tool_result") {
     const result = event.payload as ToolResult;
@@ -303,9 +308,12 @@ function brokeOff(reason: string): Item {
   return note(`that reply broke off, and is asked for again: ${reason}`, "quiet");
 }
 
-function failure(reason: string, again?: string): Item {
-  return note(failureWords(reason, again).join("\n"), "failed");
+function failure(reason: string, again?: string, yours?: true): Item {
+  return note(failureWords(reason, again, yours).join("\n"), "failed");
 }
+
+// What Iris itself tells the person: it is set apart from what the agent says.
+const notice = (text: string, over: boolean): Item => note(text, over ? "plain" : "failed");
 
 // A question that this conversation answers, or one asked in another, noted as what it is.
 function question(text: string, here: boolean, yes: boolean): Item {

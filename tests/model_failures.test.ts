@@ -4,15 +4,19 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 // What the program of every model says of a failure by the way it ends: 75 when nothing of a reply
-// came and it may in a while, 74 when one broke off, 1 for a fault of the request. The real programs,
-// against a loopback service that answers as it is told. No account, no key, no network.
+// came and it may in a while, 74 when one broke off, 77 when the person has something to put right, 1
+// for a fault of the request. The real programs, against a loopback service that answers as it is told.
+// No account, no key, no network.
 type Answer = (cut: () => void) => Response;
 type Sent = { headers: Headers; body: Record<string, any>; at: number };
 
 const FIRST = [{ role: "user", text: "hello" }];
 const CLAUDE = ["anthropic", "claude-code"];
 
-async function ask(program: string, answers: Answer[], turns: unknown = FIRST, model = "claude-opus-5-6") {
+type Home = { env?: Record<string, string>; signedOut?: true };
+
+async function ask(program: string, answers: Answer[], turns: unknown = FIRST, model = "claude-opus-5-6",
+  { env, signedOut }: Home = {}) {
   const run = join(import.meta.dir, `../models/${program}/${program}.ts`);
   const home = mkdtempSync(join(tmpdir(), "iris-failures-"));
   const sent: Sent[] = [];
@@ -28,13 +32,13 @@ async function ask(program: string, answers: Answer[], turns: unknown = FIRST, m
   const at = server.url.origin;
   try {
     const later = Date.now() + 3_600_000;
-    writeFileSync(join(home, "login"), "someone");
+    if (!signedOut) writeFileSync(join(home, "login"), "someone");
     writeFileSync(join(home, "credentials.json"),
       JSON.stringify({ access: "local", refresh: "local", idToken: "", account: "local", expires: later }));
     if (answers.length === 0) await server.stop(true);
     const child = Bun.spawn([process.execPath, run, "model"], {
       env: { HOME: home, EXTENSION_DIR: home, ANTHROPIC_API_KEY: "local", ANTHROPIC_BASE_URL: at,
-        CHATGPT_API: at, LOCAL_URL: at, LOCAL_MODEL: "own" },
+        CLAUDE_CODE_TOKEN: at, CHATGPT_API: at, LOCAL_URL: at, LOCAL_MODEL: "own", ...env },
       stdin: new Blob([JSON.stringify({ model, system: "Test", tools: [], turns })]),
       stdout: "pipe", stderr: "pipe",
     });
@@ -43,7 +47,8 @@ async function ask(program: string, answers: Answer[], turns: unknown = FIRST, m
     ]);
     const lines = out.split("\n").filter(Boolean).map((line) => JSON.parse(line));
     const wait = lines.find((line) => line.wait)?.wait;
-    return { code, said: said.trim(), sent, wait, reply: lines.at(-1)?.reply };
+    const refused = lines.find((line) => line.refused)?.refused;
+    return { code, said: said.trim(), sent, wait, refused, reply: lines.at(-1)?.reply };
   } finally {
     await server.stop(true);
     rmSync(home, { recursive: true, force: true });
@@ -181,4 +186,65 @@ test("a local model: a server not up or busy may answer in a while, a broken one
     ask("local", [refuse(500, "server_error", "Out of memory")]),
   ]);
   expect([gone, busy, cut, broken].map(({ code }) => code)).toEqual([75, 75, 74, 1]);
+}, 30_000);
+
+test("what only the person can put right is told apart, in words they can act on", async () => {
+  const none = undefined;
+  const empty = "Your credit balance is too low to access the Anthropic API.";
+  const [out, over, denied, keyless, wrong, spent, gone, nameless, unknown] = await Promise.all([
+    ask("claude-code", [], FIRST, none, { signedOut: true }),
+    ask("claude-code", [refuse(401, "authentication_error", "No"), refuse(400, "invalid_grant", "Over")]),
+    ask("claude-code", [refuse(403, "permission_error", "This organization has been disabled.")]),
+    ask("anthropic", [], FIRST, none, { env: { ANTHROPIC_API_KEY: "" } }),
+    ask("anthropic", [refuse(401, "authentication_error", "invalid x-api-key")]),
+    ask("anthropic", [refuse(400, "invalid_request_error", empty)]),
+    ask("chatgpt", [], FIRST, none, { signedOut: true }),
+    ask("local", [], FIRST, none, { env: { LOCAL_URL: "" } }),
+    ask("local", [refuse(404, "not_found", "model 'own' not found")]),
+  ]);
+  const all = [out, over, denied, keyless, wrong, spent, gone, nameless, unknown];
+  expect(all.map(({ code }) => code)).toEqual(all.map(() => 77));
+  const ended = "The sign-in to Claude is missing or has ended. Sign in again: iris login claude-code";
+  expect([out.said, over.said]).toEqual([ended, ended]);
+  expect(denied.said).toBe("Claude does not let this account in. 403: This organization has been disabled.");
+  const give = "iris set anthropic ANTHROPIC_API_KEY";
+  expect(keyless.said).toBe(`Claude has no key to work with. Give it yours: ${give}`);
+  expect(wrong.said).toBe(`Claude refuses its key. Give it a good one: ${give}`);
+  expect(gone.said).toBe("ChatGPT is not signed in. Sign in first: iris login chatgpt");
+}, 30_000);
+
+test("Claude: a picture the service would not take is said to be what it refused", async () => {
+  const folder = mkdtempSync(join(tmpdir(), "iris-picture-"));
+  const path = join(folder, "drawing.png");
+  writeFileSync(path, "a picture");
+  const where = "messages.2.content.0.image.source.base64.data";
+  const large = refuse(400, "invalid_request_error", where + ": At least " +
+    "one of the image dimensions exceed max allowed size: 8000 pixels");
+  const call = { id: "look", name: "look", input: {} };
+  const result = { callId: "look", name: "look", output: "The drawing.", isError: false,
+    pictures: [{ path, type: "image/png" }] };
+  const turns = [...FIRST, { role: "assistant", text: "", calls: [call], native: null },
+    { role: "tool", results: [result] }];
+  try {
+    await Promise.all(CLAUDE.map(async (program) => {
+      expect(await ask(program, [large], turns)).toMatchObject({ code: 1, refused: "pictures" });
+      // A request at fault for something else, or one that shows none, is a failure like any other.
+      const other = refuse(400, "invalid_request_error", "Too long");
+      expect((await ask(program, [other], turns)).refused).toBeUndefined();
+      expect((await ask(program, [large])).refused).toBeUndefined();
+    }));
+    // ChatGPT says it as well, also when it only finds out while it answers.
+    const chatgpt = (status: number, message: string): Answer =>
+      () => Response.json({ error: { message, type: "invalid_request_error" } }, { status });
+    const midway = stream([{ type: "response.failed",
+      response: { error: { code: "invalid_image", message: "It cannot be read." } } } as { type: string }]);
+    for (const answer of [chatgpt(400, "Invalid image data."), chatgpt(413, "Too large."), midway]) {
+      expect(await ask("chatgpt", [answer], turns, "gpt-6")).toMatchObject({ code: 1, refused: "pictures" });
+      expect((await ask("chatgpt", [answer], FIRST, "gpt-6")).refused).toBeUndefined();
+    }
+    const long = await ask("chatgpt", [chatgpt(400, "Too long")], turns, "gpt-6");
+    expect(long).toMatchObject({ code: 1, refused: undefined });
+  } finally {
+    rmSync(folder, { recursive: true, force: true });
+  }
 }, 30_000);

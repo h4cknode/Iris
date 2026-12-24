@@ -41,6 +41,7 @@ export function bringsOf(extension: Installed): string {
   const parts: string[] = [];
   if (extension.channel) parts.push("a channel");
   else if (extension.news) parts.push("news");
+  if (extension.rings) parts.push("notifications");
   for (const tool of extension.tools) parts.push(`the tool ${tool}`);
   if (count > 0) parts.push(count === 1 ? "a model" : `${count} models`);
   return parts.join(", ");

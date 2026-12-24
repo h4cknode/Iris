@@ -21,6 +21,7 @@ function details(timer: Timer, destination: string): string {
   const m = timer.monitor;
   const lines = [...(timer.title ? [timer.title, ""] : []), timer.text, "", "Schedule   " + (timer.again ? againWords(timer.again) : "Once")];
   if (!m?.closed) lines.push("Next       " + (timer.pausedAt ? "paused" : localTime(timer.dueAt)));
+  if (timer.says) lines.push("Then       You are told these words. The agent is not woken.");
   lines.push("Set by     " + timer.by, "Destination  " + destination, "ID         " + timer.id);
   if (m) {
     lines.push("Source     " + m.source, "Deadline   " + new Date(m.until).toLocaleString("sv-SE", { timeZone: m.zone }) +

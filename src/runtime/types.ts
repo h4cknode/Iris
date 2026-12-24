@@ -69,11 +69,15 @@ export type Reach = "read" | "write" | "shell";
  * from their words. From the agent, `unasked` marks what it said in a run that no message of the
  * person woke. A channel records timeLabel at intake for stable model history. `remote` marks what
  * the person wrote in the Iris app, on another device: it is the terminal channel, read in a chat.
- * `phone` is the same mark as the log holds it from before any device could connect.
+ * `phone` is the same mark as the log holds it from before any device could connect. `several` marks what
+ * they wrote where more than one conversation had just spoken to them: it may answer any of these.
  */
 export type Message = {
   text: string; timeLabel?: string; via?: string; remote?: true; phone?: true; approves?: boolean;
+  several?: true;
   suggested?: true | "selected"; unasked?: true; task?: string; final?: true; card?: Card; chosen?: Chosen;
+  /** The timers that told it, with no run: each had words the agent left with it. */
+  timers?: TimerSaid[];
 };
 
 /**
@@ -137,7 +141,15 @@ export type AgentLetter = {
   did?: string;
   /** Set on what goes to the worker of a job: its answer returns to whoever gave it. */
   job?: true;
+  /** What the person wrote that it comes from. Not there when no words of theirs woke the sender. */
+  person?: PersonsWords;
 };
+
+/**
+ * What the person wrote, word for word, and what they had been told just before. Iris takes it from the
+ * log. `letter` says that the letter is all they wrote, after the name it goes to.
+ */
+export type PersonsWords = { text: string; at: string; before?: string; letter?: true };
 
 /** Where an assigned piece of work goes. Its event names the owner and the return conversation. */
 export type Assignment = {
@@ -160,20 +172,41 @@ export type RepositoryReview = {
  * What a question holds. With `calls` it is a request: the agent may make these calls only with
  * the person's yes, and they wait for it. The text names them exactly as they will run.
  */
-export type Question = { text: string; via?: string; calls?: ToolCall[]; explicit?: true; prepared?: boolean; unasked?: true; task?: string; card?: Card };
+export type Question = {
+  text: string; via?: string; calls?: ToolCall[]; explicit?: true; prepared?: boolean; unasked?: true;
+  task?: string; card?: Card;
+  /** What the agent wrote as it asked for the calls: what they are for. Its word, and nothing a yes runs. */
+  why?: string;
+};
 
 /**
  * What the model read in the person's reply to a question that waited: whether it gives leave for
- * exactly what was asked. `request` is the question and `reply` the message. Recorded once, as a
- * step, so that a run that begins again does not read the same words twice.
+ * exactly what was asked. `request` is the question and `reply` the message. `unsure` says it was not
+ * read: it may answer something else they were asked or told. Recorded once, as a step, so that a run
+ * that begins again does not read the same words twice.
  */
-export type Assent = { request: string; reply: string; yes: boolean };
+export type Assent = { request: string; reply: string; yes: boolean; unsure?: true };
+
+/** A letter to another agent that nothing allows yet, and the words of the person that may ask for it. */
+export type Errand = { said: Event; words: PersonsWords; letter: MailOrder; does: string };
 
 /**
- * What the inbox knows of a send the agent proposed to its person: whether a question is one, and
- * what their yes to it records.
+ * What the model read in the person's message about a letter their agent wants to send: whether they
+ * asked for it. `letter` is what would go, word for word. Recorded once, as an `errand` step.
  */
-export type Proposal = { is(question: Event): boolean; agreed(reply: Event, question: Event): void };
+export type ErrandRead = { reply: string; letter: MailOrder; yes: boolean };
+
+/**
+ * What the inbox knows of the leave a letter to another agent needs. `is` tells whether a question
+ * proposes one, and `agreed` records the person's yes to it. `errand` is the letter a call would send
+ * with no leave yet, and `asked` records that the person's own message asks for it.
+ */
+export type Proposal = {
+  is(question: Event): boolean;
+  agreed(reply: Event, question: Event): void;
+  errand(call: ToolCall): Errand | null;
+  asked(errand: Errand): void;
+};
 
 /**
  * Where an event sits relative to the agent:
@@ -257,14 +290,57 @@ export type RunOutcome =
  * tried again. That is there only when the trouble passes by itself, a service that is down or at
  * its limit: the work then spends none of its tries. `since` is when that trouble began, and `told`
  * is true when the person read of it in this conversation already: an interface does not repeat it.
+ * `yours` is there when only the person can put it right, as in `Passing`.
  */
-export type Failed = { error: string; again?: string; since?: string; told?: true };
+export type Failed = { error: string; again?: string; since?: string; told?: true; yours?: true };
 
 /**
- * What an error carries when it passes by itself and is no fault of the request: the seconds the
- * service asked to be left alone, 0 when it named none.
+ * What an error carries when it is no fault of the request, and the work can wait for it to be over: the
+ * seconds the service asked to be left alone, 0 when it named none. With `yours` it does not pass by
+ * itself: the person has to act, sign in again say, and the work waits for them however long it takes.
  */
-export type Passing = { later: number };
+export type Passing = { later: number; yours?: true };
+
+/** Why a run failed: with what `Passing` holds when its work is only to wait. */
+export type Trouble = { error: string } & Partial<Passing>;
+
+/** What an error carries when the model's service refused a part of the request it can do without. */
+export type Refused = { refused: "pictures" };
+
+/**
+ * What Iris itself tells the person in an outgoing "notice", since the agents cannot. With `stop` some
+ * of them cannot work now. With `over` those of these earlier notices, by id, work again. With `aside`
+ * something they were given was given up on: why, and which event.
+ */
+export type Notice = Message & { stop?: Stop; over?: string[]; aside?: { why: string; event: string } };
+
+/**
+ * Agents that cannot work: why, since when, and until when if it is known. With `yours` they wait for
+ * the person to put something right. `from` is who brings the models that do not answer, `models` are
+ * those that were asked and did not, and `agents` are the ids of who is stopped by it.
+ */
+export type Stop = {
+  why: string;
+  since: string;
+  again?: string;
+  yours?: true;
+  from: string;
+  models: string[];
+  agents: string[];
+};
+
+/** Speaks for the program when no agent can: what stopped, and that it works again. */
+export type Notices = {
+  /**
+   * A run failed over `events`, inside the write that ends it. True when the person was told of it in
+   * that very conversation, so that nothing there repeats it.
+   */
+  failed(run: Run, events: readonly Event[], failed: Failed): boolean;
+  /** A run came to its end. Whoever had stopped for the same reason is tried again at once. */
+  worked(run: Run): void;
+  /** Why an agent cannot work now, or null when nothing says so. */
+  stopped(agent: Agent): Stop | null;
+};
 
 /** One wake of an agent. It holds the agent until it ends or its lease runs out. */
 export type Run = {
@@ -286,6 +362,8 @@ export type Run = {
   thinking: string;
   /** It failed, and a person asked for the agent to be tried again without the usual wait. */
   againAsked: boolean;
+  /** It failed, and since then they changed what it works with: a sign-in, a key, a model. */
+  mended: boolean;
 };
 
 /** What one wake did. When it ran, `run.outcome` says how the run ended. */
@@ -364,10 +442,15 @@ export type Log = {
    */
   sessionMarks(agentId: string, sessionId?: string): SessionMark[];
   /**
-   * The agent's general conversation: the first in which its person wrote to it. What names no
-   * conversation of its own joins this one. Null while its person never wrote to it.
+   * The agent's general conversation: the first in which its person wrote to it. Null while its person
+   * never wrote to it.
    */
   general(agentId: string): string | null;
+  /**
+   * The conversation that joins whatever names none of its own: the general one. Until its person writes
+   * to the agent it is the one kept for their first words, which an interface opens with that agent.
+   */
+  common(agentId: string): string;
   /** Latest user edit of a message flow in its approving conversation. */
   mailFlow(agentId: string, sessionId: string, trigger: string): Event | null;
   /** Every agent, oldest first. */
@@ -393,6 +476,8 @@ export type Log = {
   nextInput(agentId: string, sessionId?: string): Event | null;
   /** Events of one agent, in log order. */
   events(query: EventQuery): Event[];
+  /** The last things Iris itself told the person, a `Notice` each, in whichever conversation. */
+  notices(last: number): Event[];
   /**
    * What was written to an agent and by it that best answers the words asked for, best first:
    * any of the words finds a message, whatever its capitals and accents. A timer's own words
@@ -425,9 +510,10 @@ export type Log = {
   thinking(runId: string, text: string): void;
   /**
    * A person is asking for this agent now: if its last run failed, it is not left to wait before
-   * the next try. It says nothing about any other agent, or about a failure still to come.
+   * the next try. It says nothing about any other agent, or about a failure still to come. `mended`
+   * says that they changed what it works with, and did not only write to it.
    */
-  askAgain(agentId: string): void;
+  askAgain(agentId: string, mended?: boolean): void;
   /**
    * True when another connection, of this process or of another, has written to the log since
    * this was last asked. It costs next to nothing: it is how one process notices another.
@@ -452,7 +538,7 @@ export type Log = {
   /** The five most recently closed monitors, optionally just those in this conversation. */
   closedMonitors(agentId: string, sessionId?: string): Timer[];
   /** Change an existing schedule in place, keeping its origin and monitor. */
-  editTimer(id: string, change: Pick<Timer, "text" | "title" | "dueAt" | "again">): void;
+  editTimer(id: string, change: Pick<Timer, "text" | "title" | "dueAt" | "again" | "says">): void;
   /** Move a timer to its next occurrence. */
   moveTimer(id: string, dueAt: string): void;
   /** Hold a timer from this moment on. With null it goes on. */
@@ -535,9 +621,9 @@ export type Inbox = {
   paused(where: Pick<Run, "agentId" | "sessionId">): Event[];
   /**
    * Return the work of a run that failed, and say what the log is to hold of it. One of its three
-   * tries is spent, unless the trouble passes by itself (`later`, as in `Passing`).
+   * tries is spent, unless the work is only to wait, as in `Passing`.
    */
-  failed(run: Run, events: readonly Event[], error: string, later?: number): Failed;
+  failed(run: Run, events: readonly Event[], trouble: Trouble): Failed;
   /** Deliver the final answer of a delegated session inside the transaction that closes its run. */
   finishWork(run: Run, stopped?: string): void;
   /** Return outstanding work to its coordinators when the person deletes its worker or thread. */
@@ -619,7 +705,8 @@ export type Unasked = { by: Record<string, number>; waiting: number; last: strin
  * message that woke the run came through, null when nobody wrote. `held` is the way they last
  * wrote through in this conversation. `to` is where what the agent says goes when it names no way.
  * `remote` is there when they last wrote in the Iris app, on another device, which is the terminal's
- * way; `phone` is the same as recorded before any device could connect, and reads as it did.
+ * way; `phone` is the same as recorded before any device could connect, and reads as it did. `rings` is
+ * there when what is said by the terminal's way can ring a phone of theirs.
  * `unasked` is there when nobody wrote: how much the agent has written to them by itself lately.
  * Nothing here decides anything: it is what the agent is told, so that it can choose, and so that
  * its person can tell it how.
@@ -631,10 +718,20 @@ export type Where = {
   to: string;
   remote?: true;
   phone?: true;
+  rings?: true;
   unasked?: Unasked;
 };
 
 // ── Block: loop ─────────────────────────────────────────────────────────────
+
+/**
+ * A "comes_round" step: what the person is answering, the event `said`, came from this timer of the
+ * agent's, which comes round again. `again` is when, in words.
+ */
+export type Round = { timer: string; title: string; again: string; said: string };
+
+/** A "went_unheard" step: one timer, or program, woke the agent `times` times and nobody was told a thing. */
+export type Unheard = { times: number; since: string; by: "timer" | "news" };
 
 /** What one run is given to work with. */
 export type RunInput = {
@@ -1036,8 +1133,10 @@ export type Timer = {
   /** A short id for ordinary timers. An assignment check uses the job id. */
   id: string;
   agentId: string;
-  /** What the agent is told to do when it fires. */
+  /** What the agent is told to do when it fires. With `says`, what the person is told. */
   text: string;
+  /** It tells the person its text and wakes nobody. `via` is the way to them the agent named. */
+  says?: { via?: string };
   /** A few words that name it, where somebody gave them. Without, the first words of `text` do. */
   title?: string;
   /** When it fires next. */
@@ -1082,6 +1181,9 @@ export type Skipped = {
   why: SkipReason;
 };
 
+/** A turn of a timer that told the person its words, as the message it wrote keeps it. */
+export type TimerSaid = { timer: string; text: string; title?: string; due: string; again?: string };
+
 /** How often a timer comes round: each day or more, Monday to Friday, on some days, or just once. */
 export type Rhythm = "daily" | "weekdays" | "some" | "once";
 
@@ -1119,6 +1221,8 @@ export type Timers = {
   list(agent: Agent, sessionId?: string): Timer[];
   /** Look up an active timer or the last observation of a closed monitor. */
   status(agent: Agent, id: string): Timer | null;
+  /** How a timer that comes round again is called, and when it does, in words. Null for any other. */
+  round(agent: Agent, id: string): { title: string; again: string } | null;
   /** Cancel a timer of this agent. False when it has none with that id. */
   cancel(agent: Agent, id: string): boolean;
   /** Hold a timer, or let it go on from its next turn. What passed meanwhile is not made up for. */
@@ -1134,22 +1238,33 @@ export type Timers = {
   /** The last `last` turns of one timer that came already, the newest first, also after it is gone. */
   history(agent: Agent, id: string, last: number): TimerTurn[];
   /**
-   * Fire what is due at `now`. Each due timer puts one event in its agent's inbox; then a
-   * follow-up is removed and a schedule is moved to its next occurrence. Returns what fired.
+   * Fire what is due at `now`. Each due timer puts one event in its agent's inbox, or tells the person
+   * its words; then a follow-up is removed and a schedule is moved to its next occurrence. Returns
+   * what fired.
    */
   fire(now?: Date): Timer[];
-  /** The tools an agent sets itself a timer with, once or again and again, and sees and cancels them. */
-  tools(agent: Agent, input?: RunInput): Tool[];
+  /**
+   * The tools an agent sets itself a timer with, once or again and again, and sees and cancels them.
+   * With `channels`, it may name the one that takes to the person the words a timer tells them.
+   */
+  tools(agent: Agent, input?: RunInput, channels?: readonly string[]): Tool[];
 };
 
-/** What is left out stays as it is. An empty title takes it from the text again. */
-export type TimerChange = { when?: string; text: string; title?: string };
+/**
+ * What is left out stays as it is. An empty title takes it from the text again. `by` is the person when
+ * it is not said, and `says` is the way that words for them go from now on.
+ */
+export type TimerChange = {
+  when?: string; text: string; title?: string; by?: "agent"; says?: Timer["says"];
+};
 
 export type TimerAsked = {
   agent: Agent;
   /** "in 30m", "at 9:00", "every 2h", "every monday at 9:00"… */
   when: string;
   text: string;
+  /** Tell the person `text` at that time, through this channel if one is named, and wake nobody. */
+  says?: { via?: string };
   /** A few words that name it. Left out, the first words of `text` do. */
   title?: string;
   by: "person" | "agent";
@@ -1192,11 +1307,31 @@ export type Heard = {
 /**
  * What such a channel is handed to take to the person: who says it, the words, and what it is.
  * A "message" tells, a "question" waits for an answer, a "request" waits for a yes. A "notice" is
- * Iris itself, saying something about the channel that the person should know. A "working" has
+ * Iris itself: with no `id` it answers what they just wrote there, that nobody has that name say, and
+ * with one it is a `Notice` about their agents. A "working" has
  * no words: the agent has in hand what the person wrote there. Only a channel that says it can
  * show that is handed one, and one that fails is not a lost message.
  */
 export type Outgoing = { id: string; agent: string; type: string; text: string };
+
+/** A device that can be rung while its app is closed: where its service finds it, and for which app. */
+export type Bell = { address: string; app: string };
+
+/** What a device is rung with. `text` is what the person reads under the `title`. */
+export type Ring = {
+  /** The same for the same thing: rung again under it, the new one takes the place of the first. */
+  id: string;
+  title: string;
+  text: string;
+  /** What is shown together: all that one agent says. */
+  thread: string;
+  /** How many agents have something for the person, for the sign on the app. */
+  count: number;
+  /** With no sound: it only takes the place of what is no longer so. */
+  silent?: true;
+  /** For the app, when it is opened from there. */
+  data: Record<string, string>;
+};
 
 /** A setting an extension needs, as an interface asks the person for it. */
 export type Setting = {
@@ -1243,6 +1378,8 @@ export type Installed = {
   channel: boolean;
   /** True when its program is kept listening to bring news, whether or not it is a channel too. */
   news: boolean;
+  /** The service whose devices it rings while their app is closed, "apple" say, when it does. */
+  rings?: string;
   /** The models it brings, each named `<extension>/<model>`. */
   models: Offered[];
   /** True when it is kept among the models (`models/`), not among the extensions. */
@@ -1265,9 +1402,10 @@ export type Installed = {
 
 /**
  * What Iris can do that is not in its code. An extension is a folder with a description and one
- * program: some come with Iris, and a person adds their own. The core knows five commands of
+ * program: some come with Iris, and a person adds their own. The core knows six commands of
  * that program: one for each tool it gives an agent, `listen` to hear the person, `deliver` to
- * reach them, `model` to answer as a model, and `login` to sign the person in to a service.
+ * reach them, `ring` to ring a device of theirs, `model` to answer as a model, and `login` to sign
+ * the person in to a service.
  */
 export type Extensions = {
   /** Every extension there is for a person to look at, usable or not. */
@@ -1334,6 +1472,12 @@ export type Extensions = {
   ): Promise<void>;
   /** Hand something to a channel to take to the person. Throws, with the reason, when it could not. */
   deliver(channel: string, outgoing: Outgoing): Promise<void>;
+  /**
+   * Ring a device of `service` through the extension that can. False when the app is on that device no
+   * more. Throws, with the reason, when it could not be rung now, or when nothing here can. With the count
+   * alone nothing is shown: the number on the app is put right.
+   */
+  ring(service: string, bell: Bell, ring: Ring | Pick<Ring, "count">): Promise<boolean>;
 };
 
 // ── Block: context ──────────────────────────────────────────────────────────

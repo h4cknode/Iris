@@ -14,7 +14,7 @@ import { openLog } from "../src/runtime/log/index.ts";
 import { scripted } from "../src/runtime/models/index.ts";
 import type { Scripted } from "../src/runtime/models/index.ts";
 import { createTimers } from "../src/runtime/timers/index.ts";
-import type { Failed, Model, ModelRequest } from "../src/runtime/types.ts";
+import type { Failed, Model, ModelRequest, Passing } from "../src/runtime/types.ts";
 
 // A model whose service is down, or at its limit: the work is kept, nobody has to be there, and
 // what the person said yes to is done once.
@@ -231,18 +231,19 @@ async function tried(plan: [code: number, wait?: number][]) {
   const [extension] = found(home, host);
   const how = await answer(extension!, "m", request, undefined, { 75: [10, 20], 74: [10] }).then(
     (reply) => reply.text,
-    ({ message, later }: Error & { later?: number }) => ({ message, later }),
+    ({ message, later, yours }: Error & Partial<Passing>) => ({ message, later, yours }),
   );
   return { how, again, asked: readFileSync(join(dir, "asked"), "utf8").length };
 }
 
 test("a program's exit code says whether its model is asked again, and how the run ends", async () => {
-  const [passed, gone, limited, broke, faulty] = await Promise.all([
+  const [passed, gone, limited, broke, faulty, theirs] = await Promise.all([
     tried([[75], [74], [75], [0]]),
     tried([[75], [75], [75]]),
     tried([[75, 3600]]),
     tried([[74], [74]]),
     tried([[1]]),
+    tried([[77]]),
   ]);
   const again = [1, 2, 3].map((n) => `stand: trouble ${n}`);
   expect(passed).toEqual({ how: "ok", again, asked: 4 });
@@ -252,4 +253,6 @@ test("a program's exit code says whether its model is asked again, and how the r
   // A failure like any other: it spends one of the three tries of what was asked.
   expect(broke).toMatchObject({ how: { message: "stand: trouble 2", later: undefined }, asked: 2 });
   expect(faulty).toMatchObject({ how: { later: undefined }, again: [], asked: 1 });
+  // Asking again is no use before the person has put it right: the work waits for them.
+  expect(theirs).toMatchObject({ how: { later: 0, yours: true }, again: [], asked: 1 });
 }, 20_000);

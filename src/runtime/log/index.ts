@@ -17,6 +17,7 @@ import { sessionStore } from "./sessions.ts";
 import { timerStore } from "./timers.ts";
 
 type Tx = <T>(work: () => T) => T;
+type First = { id: string; seq: number };
 
 /** Open the log at `path`, creating the file or upgrading its schema when needed. */
 export function openLog(path: string): Log {
@@ -54,6 +55,7 @@ export function openLog(path: string): Log {
     return required(findAgent(id), "agent", id);
   }
   const runs = runStore(db, tx);
+  const firsts = new Map<string, number>();
   function startup(): StartupModel {
     const row = db.query<{ settings: string }, []>("SELECT settings FROM startup_model WHERE id = 1").get();
     return row ? JSON.parse(row.settings) as StartupModel : {};
@@ -141,9 +143,16 @@ export function openLog(path: string): Log {
     },
     agent: findAgent,
     general(agentId) {
-      const sql = `SELECT session_id AS id FROM events WHERE agent_id = ? AND kind = 'in'
-        AND type = 'message' AND session_id IS NOT NULL ORDER BY seq LIMIT 1`;
-      return db.query<{ id: string }, [string]>(sql).get(agentId)?.id ?? null;
+      // Asked all the time, and the first message stays the first for as long as it is there: once found,
+      // only that row is looked at again.
+      const seq = firsts.get(agentId) ?? 0;
+      const there = db.query<First, [number, string]>(STILL).get(seq, agentId);
+      const first = there ?? db.query<First, [string]>(FIRST).get(agentId);
+      if (first) firsts.set(agentId, first.seq);
+      return first?.id ?? null;
+    },
+    common(agentId) {
+      return this.general(agentId) ?? UNTIL_THEY_WRITE;
     },
     mailFlow(agentId, sessionId, trigger) {
       const sql = `SELECT * FROM events WHERE agent_id = ? AND session_id = ? AND kind = 'step'
@@ -261,6 +270,10 @@ export function openLog(path: string): Log {
       const sql = `SELECT * FROM events WHERE ${where} ORDER BY seq${limit}`;
       return db.query<EventRow, (string | number)[]>(sql).all(...values).map(toEvent);
     },
+    notices(last) {
+      const sql = `SELECT * FROM events WHERE kind = 'out' AND type = 'notice' ORDER BY seq DESC LIMIT ?`;
+      return db.query<EventRow, [number]>(sql).all(last).reverse().map(toEvent);
+    },
     mark(ids: readonly string[], change: EventChange): void {
       // A "step" has no state; the kind guard keeps a wrong id from giving it one.
       const update = db.query(
@@ -311,6 +324,13 @@ export function openLog(path: string): Log {
   };
 }
 
+// The conversation of an agent its person has not written to yet. Its first words go there too.
+const UNTIL_THEY_WRITE = "first";
+// The first message an agent had from its person. The index is named: left to choose, SQLite reads all
+// that the agent ever did to find it.
+const FIRST = `SELECT session_id AS id, seq FROM events INDEXED BY events_by_state WHERE agent_id = ?
+  AND kind = 'in' AND type = 'message' AND session_id IS NOT NULL ORDER BY seq LIMIT 1`;
+const STILL = "SELECT session_id AS id, seq FROM events WHERE seq = ? AND agent_id = ?";
 // True of an input `i` whose last run gave way to the person: it waits to be taken up again.
 const GAVE = `EXISTS (SELECT 1 FROM events g WHERE g.agent_id = i.agent_id AND g.run_id = i.run_id
   AND g.kind = 'step' AND g.type = 'gave_way')`;

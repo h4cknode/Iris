@@ -32,7 +32,7 @@ export { namedIn, shippedDefault } from "./default.ts";
 import { answer, signIn } from "./service.ts";
 import type { Asked } from "./service.ts";
 
-// How long a delivery may take.
+// How long a delivery may take, a device that is rung included.
 const DELIVER_SECONDS = 30;
 // How often the channels are looked at again, and how long one that fell is left before it is
 // started again. That doubles with each fall in a row, up to about five minutes.
@@ -88,6 +88,7 @@ export function createExtensions(options: ExtensionsOptions): Extensions {
         tools: (extension.manifest?.tools ?? []).map((tool) => tool.name),
         channel: extension.manifest?.channel === true,
         news: extension.manifest?.news === true,
+        rings: extension.manifest?.rings,
         catalog: extension.manifest?.catalog,
         source: isSource(extension),
         models: modelsOf(extension).map((entry) => ({
@@ -245,7 +246,27 @@ export function createExtensions(options: ExtensionsOptions): Extensions {
       const limits = { cwd: extension.dir, seconds: DELIVER_SECONDS };
       await run(extension, "deliver", JSON.stringify(outgoing), limits);
     },
+
+    async ring(service, bell, ring): Promise<boolean> {
+      const able = all().filter((each) => each.manifest?.rings === service);
+      const extension = able.find((each) => each.problem === null);
+      if (extension === undefined) {
+        const why = able.map((each) => `${each.name}: ${each.problem}`).join(". ");
+        throw new Error(why || `nothing here can ring a device of ${service}`);
+      }
+      const limits = { cwd: extension.dir, seconds: DELIVER_SECONDS };
+      return !isGone(await run(extension, "ring", JSON.stringify({ bell, ring }), limits));
+    },
   };
+}
+
+// What a program that rang a device says when the app is there no more.
+function isGone(said: string): boolean {
+  try {
+    return (JSON.parse(said) as { gone?: unknown }).gone === true;
+  } catch {
+    return false;
+  }
 }
 
 // A model an extension brings. A reply is one run of its program, which talks to its service.

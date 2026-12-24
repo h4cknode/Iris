@@ -34,14 +34,16 @@ const WRONG = {
 
 type Given = Record<string, unknown>;
 type Got<What extends keyof Config> = Config[What]["got"];
-type Does = { [What in keyof Config]: (given: Given) => Got<What> | Promise<Got<What>> };
+// How a device is rung is the server's to answer: it knows which device asks.
+type What = Exclude<keyof Config, "bell">;
+type Does = { [One in What]: (given: Given) => Got<One> | Promise<Got<One>> };
 
 /** Answer one request about the settings, or throw with the reason why not. */
 export async function configure(iris: Iris, what: string, given: unknown): Promise<unknown> {
   const does = doing(iris);
   if (!Object.hasOwn(does, what)) throw new Error("This request is not known here.");
   if (typeof given !== "object" || given === null) throw new Error("A request says what it is about.");
-  return does[what as keyof Config](given as Given);
+  return does[what as What](given as Given);
 }
 
 function doing(iris: Iris): Does {

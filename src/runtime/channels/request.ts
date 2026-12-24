@@ -4,7 +4,9 @@ import type { Event, Inbox, Log, Message, Outbox, RequestOptions } from "../type
 import { lineOf } from "./answer.ts";
 
 type Store = Pick<Log, "tx" | "event" | "append" | "events" | "openRun" | "nextInput">;
-type Source = { id?: string; via?: string; sentAt?: number; approves?: boolean; remote?: true };
+type Source = {
+  id?: string; via?: string; sentAt?: number; approves?: boolean; remote?: true; several?: true;
+};
 
 /** Use the explicit command, or recognize a direct request to ask before submitting a draft. */
 function draftRequest(text: string, options: RequestOptions): string | true | undefined {
@@ -48,10 +50,14 @@ export function admitRequest(
       return prior;
     }
     const requested = draftRequest(text, options);
-    if (requested !== undefined) {
-      const existing = log.events({ ...scope, kind: "step", type: "draft_scope", limit: 1 })[0];
-      const current = (existing?.payload as { connector: string } | undefined)?.connector;
-      const choices = connectors();
+    const choices = requested === undefined ? [] : connectors();
+    const existing = requested === undefined ? undefined
+      : log.events({ ...scope, kind: "step", type: "draft_scope", limit: 1 })[0];
+    const current = (existing?.payload as { connector: string } | undefined)?.connector;
+    // Taken for one by their words alone, where the agent has nowhere to submit a draft: "write a draft and
+    // ask me before sending it" is said of any mail.
+    const ordinary = requested === true && !current && choices.length === 0;
+    if (requested !== undefined && !ordinary) {
       const connector = requested === true ? current ?? (choices.length === 1 ? choices[0] : undefined) : requested;
       if (!connector || !choices.includes(connector)) {
         throw new Error("Choose an assigned draft connector with /draft CONNECTOR. Available: " +
@@ -69,6 +75,7 @@ export function admitRequest(
     const said = lineOf(text, outbox.asked(scope.agentId), scope.sessionId, source.sentAt, source.approves);
     return inbox.add({ ...scope, ...said, id, payload: { ...said.payload,
       ...(source.via && { via: source.via }), ...(source.remote && { remote: true }),
+      ...(source.several && { several: true }),
       ...(options.draftConnector && { requestedConnector: options.draftConnector }) } });
   });
 }

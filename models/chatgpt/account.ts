@@ -12,6 +12,7 @@
  */
 import { readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { Passing, Plain, Yours } from "./failures.ts";
 
 /** What the program keeps to speak for the person. It is never printed. */
 export type Credentials = {
@@ -24,20 +25,12 @@ export type Credentials = {
   account: string;
 };
 
-/** A failure a person can act on. Its message is the one line the program ends with. */
-export class Plain extends Error {}
-
-/** One that may pass by itself. `wait` is how many seconds the service asked to be left alone. */
-export class Passing extends Plain {
-  constructor(message: string, readonly wait = 0) { super(message); }
-}
-
 /** The sign-in service. An example points it at a stand-in. */
 export const AUTH = process.env.CHATGPT_AUTH ?? "https://auth.openai.com";
 /** The sign-in service knows the program by this client: it is the one it lets in by the browser. */
 export const CLIENT = "app_EMoamEEZ73f0CkXaXp7hrann";
 /** The line for a person who must sign in again. */
-export const SIGN_IN_AGAIN = "ChatGPT refuses the sign-in: sign in again.";
+export const SIGN_IN_AGAIN = "ChatGPT refuses the sign-in. Sign in again: iris login chatgpt";
 
 const HOME = process.env.EXTENSION_DIR ?? "";
 const FILE = join(HOME, "credentials.json");
@@ -85,7 +78,7 @@ export async function renew(stale: Credentials): Promise<Credentials> {
         return now;
       }
       signOut();
-      throw new Plain(`${SIGN_IN_AGAIN} It says: ${error.message}`);
+      throw new Yours(`${SIGN_IN_AGAIN} (it says: ${error.message})`);
     }
     keep(renewed);
     return renewed;
@@ -212,7 +205,7 @@ function stored(): Credentials {
   try {
     who = readFileSync(LOGIN, "utf8");
   } catch {
-    throw new Plain("ChatGPT is not signed in: sign in first.");
+    throw new Yours("ChatGPT is not signed in. Sign in first: iris login chatgpt");
   }
   try {
     const kept = JSON.parse(readFileSync(FILE, "utf8")) as Credentials;
@@ -224,7 +217,7 @@ function stored(): Credentials {
   }
   // A login without credentials says something that is not true: it goes, and the person is told.
   signOut();
-  throw new Plain(`The ChatGPT sign-in of ${who.trim()} cannot be read: sign in again.`);
+  throw new Yours(`The ChatGPT sign-in of ${who.trim()} cannot be read. Sign in again: iris login chatgpt`);
 }
 
 function keep(credentials: Credentials): void {

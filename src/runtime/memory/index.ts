@@ -157,7 +157,10 @@ export function createMemory(options: { home: string; log: Log; system: string }
 
     said(agent: Agent): Said[] {
       if (agent.isolation) return [];
-      const sent = options.log.events({ agentId: agent.id, kind: "out", last: SAID });
+      // Its own words, and not what Iris itself told them.
+      const sent = ["message", "question"]
+        .flatMap((type) => options.log.events({ agentId: agent.id, kind: "out", type, last: SAID }))
+        .sort((one, other) => one.seq - other.seq).slice(-SAID);
       return sent.map((event) => ({ at: event.at, text: clip(textOf(event.payload), SAID_CHARS) }));
     },
 

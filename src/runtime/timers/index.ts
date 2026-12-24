@@ -7,9 +7,9 @@
  * A timer returns to the conversation it was set in, once or again and again: what was said when
  * it was asked for is there. One set in no conversation joins the agent's general one.
  *
- * A timer never starts a run. When it is due it puts an event in its agent's inbox, and the agent
- * wakes for it as it would for a message. The event's id comes from the timer and its due time, so
- * firing the same timer twice records one event: anyone may fire, as often as they like.
+ * A timer never starts a run. When it is due it puts an event in its agent's inbox. The event's id comes
+ * from the timer and its due time, so firing the same timer twice records one event: anyone may fire, as
+ * often as they like. One that was left words for the person wakes nobody, and tells them (`say.ts`).
  *
  * A person can hold a timer. The turns that pass meanwhile, like those that came while Iris was not
  * up, wake nobody and are not made up for: the log says that they were skipped (`timer_skipped`).
@@ -17,32 +17,34 @@
 import type {
   Agent, AgentLetter, Assignment, Inbox, Log, Skipped, SkipReason, Timer, TimerAsked, Timers,
 } from "../types.ts";
-import { agendaOf, historyOf } from "./agenda.ts";
+import { agendaOf, historyOf, roundOf } from "./agenda.ts";
+import { changeGiven, schedule, wordsGiven } from "./given.ts";
 import { monitoring } from "./monitor.ts";
 import { titleGiven } from "./title.ts";
-import { MAX_TEXT, timerTools } from "./tools.ts";
-import { againWords, nextOf, whenOf } from "./when.ts";
+import { timerTools } from "./tools.ts";
+import { tell } from "./say.ts";
+import { againWords, lastOf, nextOf } from "./when.ts";
 
 export { againWords, spanWords, whenOf } from "./when.ts";
 export { titleOf } from "./title.ts";
 export { timerLine } from "./tools.ts";
 
-/** The shortest wait an agent may set, and the shortest span a schedule may repeat at. */
-export const MIN_WAIT_MS = 60_000;
-
-/** Build the timers over the log that keeps them and the inbox they fire into. */
-export function createTimers(log: Log, inbox: Inbox): Timers {
+/** Build the timers over the log and the inbox. `channels` can take the words of one to the person now. */
+export function createTimers(log: Log, inbox: Inbox, channels: () => readonly string[] = () => []): Timers {
   // Closing an expired monitor needs no keeper. Even the first terminal sees the settled state.
   const opened = new Date();
   for (const timer of log.timers({ dueBy: opened.toISOString() })) {
     if (timer.monitor && timer.monitor.until <= opened.toISOString()) log.activeMonitor(timer.id, opened);
   }
   const set = (asked: TimerAsked): Timer => {
-    const text = taskText(asked.text);
+    const { says } = asked;
+    const text = wordsGiven(asked.text, says);
     const title = titleGiven(asked.title);
+    if (says && (asked.task ?? asked.until ?? asked.source ?? asked.replaces) !== undefined) {
+      throw new Error("Words for the person go with a time alone. For a check give about, what to do.");
+    }
     return log.tx(() => {
-      const now = new Date();
-      const bounded = monitoring(log, asked);
+      const [now, bounded] = [new Date(), monitoring(log, asked)];
       if (asked.replaces && !bounded) throw new Error("A new monitoring term needs a bounded request.");
       if (bounded && log.timer(bounded.id)) {
         const active = log.activeMonitor(bounded.id, now);
@@ -81,7 +83,7 @@ export function createTimers(log: Log, inbox: Inbox): Timers {
         }
       }
       return log.addTimer({ id: asked.task, agentId: asked.agent.id, text, title, dueAt: due.toISOString(), again,
-        sessionId: asked.sessionId ?? null, by: asked.by, ...bounded });
+        sessionId: asked.sessionId ?? null, by: asked.by, says, ...bounded });
     });
   };
 
@@ -95,7 +97,8 @@ export function createTimers(log: Log, inbox: Inbox): Timers {
       type: "timer",
       // One that repeats says so: whoever is woken by it knows it will come round again.
       payload: { text: timer.text, title: timer.title, timer: timer.id, due, asked,
-        ...(repeats(timer) ?? {}), ...(m && { source: m.source, until: m.until, via: m.via }) },
+        ...(timer.again && { again: againWords(timer.again) }),
+        ...(m && { source: m.source, until: m.until, via: m.via }) },
       sessionId: timer.sessionId ?? undefined,
     });
   };
@@ -106,6 +109,12 @@ export function createTimers(log: Log, inbox: Inbox): Timers {
     const { id, text, title, again, agentId } = timer;
     const payload: Skipped = { timer: id, text, title, from, to: now.toISOString(), again, why };
     log.append({ id: `skipped:${id}:${from}`, agentId, kind: "step", type: "timer_skipped", payload });
+  };
+  // A timer fires once for all the turns it missed: the others are said to be skipped.
+  const skipSlept = (timer: Timer, now: Date): void => {
+    const due = new Date(timer.dueAt);
+    const second = timer.again && nextOf(timer.again, due, due);
+    if (second && second <= now) skip(timer, second.toISOString(), now, "asleep");
   };
   // What a held timer let pass, said before its schedule moves or goes.
   const skipHeld = (timer: Timer, now: Date): void => {
@@ -121,7 +130,7 @@ export function createTimers(log: Log, inbox: Inbox): Timers {
     else log.removeTimer(timer.id);
   };
 
-  // The timer a person acts on. A check on a job is the job's own, and ends with it.
+  // The timer a person acts on. A check on a job ends with the job.
   const ownTimer = (agent: Agent, id: string): Timer => {
     const timer = log.timer(id);
     if (timer?.agentId !== agent.id || (timer.monitor && !log.activeMonitor(id))) {
@@ -159,15 +168,34 @@ export function createTimers(log: Log, inbox: Inbox): Timers {
       if (pending) skip(timer, timer.dueAt, now, "busy");
       else {
         wakeFor(timer, timer.dueAt);
-        // It fires once for all the turns it missed: the others are said to be skipped.
-        const due = new Date(timer.dueAt);
-        const second = timer.again && nextOf(timer.again, due, due);
-        if (second && second <= now) skip(timer, second.toISOString(), now, "asleep");
+        skipSlept(timer, now);
       }
       moveOn(timer, now);
       return !pending;
     });
   };
+
+  // Tell the person the words that are due, those of one conversation together.
+  const sayDue = (due: readonly Timer[], now: Date): Timer[] => due.length === 0 ? [] : log.tx(() => {
+    // Told by another keeper, changed or held since the sweep read them.
+    const still = due.flatMap(({ id, dueAt }) => {
+      const timer = log.timer(id);
+      return timer?.dueAt === dueAt && !timer.pausedAt ? [timer] : [];
+    });
+    // Words are told once for all the turns that were missed, and for the last of them: "the shop closes in
+    // ten minutes" is said of today, not of the day Iris went to sleep.
+    const last = still.map((timer) => {
+      const due = timer.again ? lastOf(timer.again, new Date(timer.dueAt), now) : new Date(timer.dueAt);
+      return { ...timer, dueAt: due.toISOString() };
+    });
+    tell(log, last, channels(), now);
+    still.forEach((timer, at) => {
+      const { dueAt } = last[at]!;
+      if (dueAt > timer.dueAt) skip(timer, timer.dueAt, new Date(Date.parse(dueAt) - 1), "asleep");
+      moveOn(timer, now);
+    });
+    return still;
+  });
 
   const cancel = (agent: Agent, id: string): boolean => {
     return log.tx(() => {
@@ -189,25 +217,9 @@ export function createTimers(log: Log, inbox: Inbox): Timers {
             JSON.stringify(current.again) !== JSON.stringify(original.again)) {
           throw new Error("This timer changed or fired. Reopen it to edit the current schedule.");
         }
-        const text = taskText(change.text);
-        const title = change.title === undefined ? current.title : titleGiven(change.title);
         const now = new Date();
-        const m = current.monitor;
-        if (m && (m.closed || now.toISOString() >= m.until)) throw new Error("This monitor has ended.");
-        const { due, again } = change.when === undefined
-          ? { due: new Date(current.dueAt), again: current.again } : schedule(change.when, now, "person");
-        const job = current.id.startsWith("job:") ? log.event(current.id) : null;
-        if ((m || job) && text !== current.text) throw new Error("This check keeps its agreed task.");
-        if (m && (!again || (change.when !== undefined && due.toISOString() >= m.until))) {
-          throw new Error("Choose a recurring check before the agreed deadline.");
-        }
-        if (job && (again || log.event("final:" + job.id))) throw new Error("Choose one check for an open job.");
-        if (job?.monitorId) {
-          const parent = log.activeMonitor(job.monitorId, now)?.monitor;
-          if (!parent || due.toISOString() >= parent.until) throw new Error("Outside the monitoring period.");
-        }
+        const patch = changeGiven(log, current, change, now);
         if (change.when !== undefined) skipHeld(current, now);
-        const patch = { text, title, dueAt: due.toISOString(), again };
         log.editTimer(current.id, patch);
         return { ...current, ...patch };
       });
@@ -243,6 +255,12 @@ export function createTimers(log: Log, inbox: Inbox): Timers {
     runNow(agent, id) {
       log.tx(() => {
         const timer = ownTimer(agent, id);
+        if (timer.says) {
+          const now = new Date();
+          tell(log, [{ ...timer, dueAt: now.toISOString() }], channels(), now);
+          if (!timer.again) log.removeTimer(id);
+          return;
+        }
         // Asked twice, after a lost line say, it runs once.
         const open = (["pending", "claimed"] as const).flatMap(state =>
           log.events({ agentId: agent.id, kind: "in", type: "timer", state }));
@@ -254,6 +272,7 @@ export function createTimers(log: Log, inbox: Inbox): Timers {
       });
     },
 
+    round: (agent, id) => roundOf(log, agent, id),
     agenda: (days) => agendaOf(log, days, new Date()),
     history: (agent, id, last) => historyOf(log, agent, id, last, new Date()),
 
@@ -262,30 +281,10 @@ export function createTimers(log: Log, inbox: Inbox): Timers {
       // A held one is left alone, until the deadline of a monitor closes it.
       const due = log.timers({ dueBy: at })
         .filter(timer => !timer.pausedAt || (timer.monitor !== undefined && timer.monitor.until <= at));
-      return due.filter(timer => fireOne(timer, now));
+      const said = sayDue(due.filter(timer => timer.says), now);
+      return [...said, ...due.filter(timer => !timer.says && fireOne(timer, now))];
     },
 
-    tools(agent, input) { return timerTools(log, this, agent, input); },
+    tools(agent, input, ways) { return timerTools(log, this, agent, input, ways); },
   };
-}
-
-// What the event of a timer that repeats carries more: how it comes round again, in words.
-function repeats(timer: Timer): { again: string } | null {
-  return timer.again === null ? null : { again: againWords(timer.again) };
-}
-
-
-function taskText(value: string): string {
-  const text = value.trim();
-  if (!text || text.length > MAX_TEXT) throw new Error(`Say what to do when it fires, in at most ${MAX_TEXT} characters.`);
-  return text;
-}
-
-function schedule(when: string, now: Date, by: Timer["by"]) {
-  const parsed = whenOf(when, now);
-  const span = parsed.again && "everyMs" in parsed.again ? parsed.again.everyMs : null;
-  if ((span !== null && span < MIN_WAIT_MS) || (by === "agent" && +parsed.due - +now < MIN_WAIT_MS)) {
-    throw new Error("That is too soon: the shortest wait is one minute.");
-  }
-  return parsed;
 }

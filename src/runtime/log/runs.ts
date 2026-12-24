@@ -68,12 +68,13 @@ export function runStore(db: Database, tx: Tx): RunStore {
     thinking(runId: string, text: string): void {
       db.query("UPDATE runs SET thinking = ? WHERE id = ? AND ended_at IS NULL").run(text, runId);
     },
-    askAgain(agentId: string): void {
-      // The agent's last run, and only if it failed. Asked once, it is not written again.
-      const sql = `UPDATE runs SET again_asked = 1
-                   WHERE outcome = 'error' AND again_asked = 0
-                     AND rowid = (SELECT max(rowid) FROM runs WHERE agent_id = ?)`;
-      db.query(sql).run(agentId);
+    askAgain(agentId: string, mended = false): void {
+      // The agent's last run, and only if it failed. Asked once, it is not written again: 2 is with
+      // something put right, and says more than 1.
+      const sql = `UPDATE runs SET again_asked = $asked
+                   WHERE outcome = 'error' AND again_asked < $asked
+                     AND rowid = (SELECT max(rowid) FROM runs WHERE agent_id = $agent)`;
+      db.query(sql).run({ asked: mended ? 2 : 1, agent: agentId });
     },
     run: find,
     wokenBy(runId: string): Event[] {

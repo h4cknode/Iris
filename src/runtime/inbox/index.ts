@@ -9,16 +9,9 @@ import { verifyScope } from "./scope.ts";
 export { scopedNews, runScope } from "./scope.ts";
 import { recordMail } from "./mail.ts";
 export { agentTools, mailSpecs, unavailable } from "./agents.ts";
-export { proposes } from "./mail.ts";
+export { leaveIn } from "./errand.ts";
 export { assigned, privateSession } from "./letters.ts";
 export { reviewAvailable } from "./reviews.ts";
-
-/** Record the person's yes to a send the agent proposed, as the run that took their reply up read it. */
-export function agreed(log: Log, reply: Event, question: Event): void {
-  if (question.sessionId !== null && reply.sessionId === question.sessionId) {
-    recordMail(log, reply, question.sessionId, question);
-  }
-}
 
 /** How many failures an input can incur before it is set aside. */
 export const MAX_ATTEMPTS = 3;
@@ -26,8 +19,8 @@ export const MAX_ATTEMPTS = 3;
 /** Build the inbox over `log`. */
 export function createInbox(log: Log): Inbox {
   // The thread an event continues: its own session, else the session of the event it answers.
-  // What continues nothing and is not the person speaking joins the agent's general conversation:
-  // a timer set in none, or news nobody addressed. Only the person opens a conversation.
+  // What continues nothing and is not the person speaking joins the agent's general conversation, or
+  // the one kept for it: a timer set in none, or news nobody addressed. Only the person opens another.
   type Addressed = { agentId: string; type: string; sessionId?: string | null; replyTo?: string | null };
   const targetOf = (event: Addressed): string | null => {
     if (event.sessionId != null) {
@@ -38,7 +31,7 @@ export function createInbox(log: Log): Inbox {
     if (answered !== null && answered.agentId === event.agentId && answered.sessionId !== null) {
       return answered.sessionId;
     }
-    return personal(event) ? null : log.general(event.agentId);
+    return personal(event) ? null : log.common(event.agentId);
   };
 
   return {
@@ -120,7 +113,6 @@ export function createInbox(log: Log): Inbox {
       }
       if (target === null) {
         // What the person says that continues nothing is new work, and shares one fresh thread.
-        // So does anything else, while the agent has no general conversation to join.
         return { sessionId: crypto.randomUUID(), newSession: true, events };
       }
       // A channel may name a thread before anything happened in it. The first event of a thread
@@ -179,9 +171,9 @@ export function createInbox(log: Log): Inbox {
       return waiting.filter((event) => gaveWay(log, event));
     },
 
-    failed(run, events, error, later) {
-      const failed = failedOf(log, run, events[0], { error, later }, Date.now());
-      this.release(events, failed.again === undefined ? error : null);
+    failed(run, events, trouble) {
+      const failed = failedOf(log, run, events[0], trouble, Date.now());
+      this.release(events, failed.again === undefined ? trouble.error : null);
       return failed;
     },
   };

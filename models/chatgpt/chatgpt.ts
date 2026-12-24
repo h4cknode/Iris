@@ -9,7 +9,7 @@
  *
  * The program keeps the credentials in its own folder, EXTENSION_DIR, and renews them before a
  * request when they near their end. account.ts keeps the account; responses.ts speaks to the
- * model service.
+ * model service; failures.ts tells apart what can go wrong.
  *
  * Three addresses can be changed in the environment, so that an example can point the program at
  * a stand-in: CHATGPT_AUTH, the sign-in service, CHATGPT_API, the model service, and
@@ -21,8 +21,9 @@
  */
 import { createHash, randomBytes } from "node:crypto";
 import { createInterface } from "node:readline";
-import { AUTH, CLIENT, Passing, Plain, SIGN_IN_AGAIN, fresh, logout, renew, signIn } from "./account.ts";
+import { AUTH, CLIENT, SIGN_IN_AGAIN, fresh, logout, renew, signIn } from "./account.ts";
 import { signOut, text, tokens } from "./account.ts";
+import { Passing, Plain, Unseen, Yours } from "./failures.ts";
 import { begun, read, refusal, send } from "./responses.ts";
 import { usage } from "./usage.ts";
 
@@ -68,6 +69,8 @@ const SIGN_IN_MS = 15 * 60_000;
 // The exit codes of a failure that may pass: nothing of an answer had come, or it broke off after
 // it had begun.
 const NOT_NOW = 75;
+// And with this when the person has to sign in first.
+const YOURS = 77;
 const BROKE_OFF = 74;
 const ASK =
   `If the browser does not come back here by itself, paste the address it ended on. It starts ` +
@@ -99,7 +102,7 @@ async function model(): Promise<void> {
     response = await send(asked, credentials);
     if (response.status === 401) {
       signOut();
-      throw new Plain(SIGN_IN_AGAIN);
+      throw new Yours(SIGN_IN_AGAIN);
     }
   }
   if (!response.ok) {
@@ -248,7 +251,8 @@ function fail(error: unknown): void {
   const said = error instanceof Error ? error.message : String(error);
   const why = error instanceof Plain ? said : `The ChatGPT extension failed: ${said}`;
   const wait = error instanceof Passing ? error.wait : 0;
-  let code = 1;
+  if (error instanceof Unseen) emit({ refused: "pictures" });
+  let code = error instanceof Yours ? YOURS : 1;
   if (error instanceof Passing) {
     code = begun ? BROKE_OFF : NOT_NOW;
   }

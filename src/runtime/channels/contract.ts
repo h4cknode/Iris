@@ -50,9 +50,12 @@ export type Shown =
   | { kind: "again"; reason: string; broke: boolean }
   /**
    * A run failed, and why. What was sent is kept and tried again at the next wake. With `again` the
-   * trouble passes by itself: the agent is tried again at that moment, and as often as it takes.
+   * trouble passes by itself: the agent is tried again at that moment, and as often as it takes. With
+   * `yours` it passes when the person has put it right.
    */
-  | { kind: "failed"; reason: string; again?: string };
+  | { kind: "failed"; reason: string; again?: string; yours?: true }
+  /** Iris itself, and no agent, says that agents cannot work, or with `over` that they can again. */
+  | { kind: "notice"; text: string; over?: true };
 
 /** What a terminal is given: one agent, one thread, the two queues, and the log to follow. */
 export type TerminalParts = {

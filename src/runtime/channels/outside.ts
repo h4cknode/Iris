@@ -12,13 +12,15 @@ import { admitRequest } from "./request.ts";
 const RETRY_MS = 30_000;
 // How often a channel is told again that an agent is at work: such a sign lasts a few seconds there.
 const SHOW_EVERY_MS = 4_000;
+// Among how many of the last messages the last one of a channel is looked for.
+const LATELY = 50;
 
 /** What the adapter is given: the programs, the two queues, and who the agents are. */
 export type OutsideParts = {
   extensions: Pick<Extensions, "channels" | "showing" | "listen" | "deliver" | "watch">;
   inbox: Inbox;
   outbox: Outbox;
-  log: Pick<Log, "agent" | "agents" | "openRun" | "nextInput" | "events" | "askStop" | "general" | "event" | "tx" | "append">;
+  log: Pick<Log, "agent" | "agents" | "openRun" | "nextInput" | "events" | "askStop" | "common" | "event" | "tx" | "append">;
   draftConnectors: (agent: Agent) => string[];
   suggestionModel?: (channel: string, agent: Agent) => Model | undefined;
   /** How long a channel that could not take something is left alone. Half a minute when left out. */
@@ -34,15 +36,14 @@ export function createOutside(parts: OutsideParts): Outside {
 
   // The conversation news is heard in. A check's is the one it was made in, while that is still
   // there: what its person said of it is there. A channel's is the channel's own, and a source
-  // that names a thread keeps it. Anything else joins the agent's general conversation, and has
-  // one of its source's own only while the agent has none.
+  // that names a thread keeps it. Anything else joins the agent's general conversation.
   const newsGoesTo = (agentId: string, channel: string, line: Heard, own: string): string => {
     const made = line.madeIn;
     if (made !== undefined && log.events({ agentId, sessionId: made, limit: 1 }).length > 0) {
       return made;
     }
     const named = line.thread !== undefined || extensions.channels().includes(channel);
-    return named ? own : (log.general(agentId) ?? own);
+    return named ? own : log.common(agentId);
   };
 
   const hear = (channel: string, line: Heard, tell?: (line: string) => void): void => {
@@ -93,15 +94,24 @@ export function createOutside(parts: OutsideParts): Outside {
       inbox.add({ agentId: agent.id, type: "news", sessionId, id, payload: { text, from: channel } });
       return;
     }
-    // What the agent asked through this channel is answered by what comes back through it.
-    // Anything else goes on with the channel's own conversation.
-    const asked = outbox.asked(agent.id);
-    const redirected = line.thread === undefined && asked.find(event =>
-      viaOf(event) === channel && !event.sessionId?.startsWith(channel + ":"));
-    const sessionId = (redirected && redirected.sessionId) || own;
+    // What the agent asked through this channel is answered by what comes back through it: the last thing
+    // that reached the person, which is what they have just read. Anything else goes on with the channel's
+    // own conversation.
+    const asked = line.thread !== undefined ? [] : outbox.asked(agent.id).filter((event) =>
+      event.state === "claimed" && viaOf(event) === channel && !event.sessionId?.startsWith(channel + ":"));
+    const sessionId = asked.at(-1)?.sessionId ?? own;
+    // What more than one conversation says stands there one under the other. With something else that is new
+    // to them too, nothing tells which of it their words are for.
+    const lately = { agentId: agent.id, last: LATELY };
+    const here = (event: Event): boolean => viaOf(event) === channel;
+    const wrote = log.events({ ...lately, kind: "in", type: "message" }).findLast(here)?.seq ?? 0;
+    const read = log.events({ ...lately, kind: "out" }).filter((event) =>
+      here(event) && event.state !== "pending" && event.seq > wrote);
+    const several = asked.length > 0 && read.some((event) => event.sessionId !== sessionId);
     try {
       admitRequest(log, inbox, outbox, { agentId: agent.id, sessionId }, text, {},
-        { id, via: channel, sentAt: line.sentAt }, () => parts.draftConnectors(agent));
+        { id, via: channel, sentAt: line.sentAt, ...(several && { several }) },
+        () => parts.draftConnectors(agent));
     } catch (error) {
       const why = error instanceof Error ? error.message : String(error);
       tell?.(`${channel}: ${why}`);
@@ -136,9 +146,11 @@ export function createOutside(parts: OutsideParts): Outside {
         if (via === undefined || !channels.has(via) || Date.now() < (restAfter.get(via) ?? 0)) {
           continue;
         }
-        const { text, calls } = event.payload as Question;
-        // A question that asks for a yes is said to be one: the channel tells how to give it.
+        const { text: asked, calls, why } = event.payload as Question;
+        // A question that asks for a yes is said to be one: the channel tells how to give it. What an
+        // agent writes between two tools reaches no channel, so what the calls are for goes with them.
         const type = calls === undefined ? event.type : "request";
+        const text = why === undefined ? asked : `${why}\n\n${asked}`;
         const outgoing = { id: event.id, agent: agent.name, type, text };
         try {
           await extensions.deliver(via, outgoing);
@@ -215,8 +227,7 @@ export function createOutside(parts: OutsideParts): Outside {
     },
 
     news(from, line, tell): void {
-      // The name is shown to the agent, and names a conversation while it has no general one: a
-      // plain one, like an extension's.
+      // The name is shown to the agent: a plain one, like an extension's.
       if (!/^[\w-]+$/.test(from) || extensions.channels().includes(from)) {
         throw new Error(`news comes from a name in letters, digits, - and _ that is no channel's: "${from}"`);
       }

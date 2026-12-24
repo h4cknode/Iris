@@ -10,7 +10,8 @@ export const RANGES = { "1h": HOUR, "6h": 6 * HOUR, "24h": DAY, "7d": 7 * DAY };
 /** Which group a kind of operation is filtered and coloured by. */
 export const GROUP = {
   shell: "cmd", tool: "tool", message_in: "msg", message_out: "msg", mail_in: "msg", question: "ask",
-  timer: "timer", news: "news", said: "note", summary: "note", pause: "note", failure: "fail", stop: "fail",
+  timer: "timer", news: "news", said: "note", summary: "note", pause: "note", notice: "note",
+  failure: "fail", stop: "fail",
 };
 
 const INCOMING = new Set(["message_in", "mail_in", "timer", "news"]);

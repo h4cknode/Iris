@@ -5,11 +5,12 @@
  * `run login` signs the person in: it prints what to show and what to ask, a JSON line each, and
  * reads the answers. What the program is given to sign in with stays with it.
  *
- * A program that fails says by its exit code whether asking again may help. How often, and after how
- * long, is decided here, once for the program of every model: none of them waits by itself.
+ * A program that fails says by its exit code whether asking again may help, or that the person has to
+ * put something right first. How often it is asked, and after how long, is decided here, once for the
+ * program of every model: none of them waits by itself.
  */
 import { createInterface } from "node:readline";
-import type { ModelReply, ModelRequest, Passing, Talk } from "../types.ts";
+import type { ModelReply, ModelRequest, Passing, Refused, Talk } from "../types.ts";
 import type { Extension } from "./folder.ts";
 import { pause } from "./polling.ts";
 import { end, start } from "./program.ts";
@@ -21,6 +22,8 @@ export type Asked = { effort?: string; maxTokens?: number };
 export const NOT_NOW = 75;
 /** And with this when the reply broke off after it had begun. */
 export const BROKE_OFF = 74;
+/** And with this when only the person can put it right: a sign-in that ran out, a key, a missing model. */
+export const YOURS = 77;
 // The most seconds a service is left alone because it asked: a week, as long as a plan's limit lasts.
 const LONGEST_WAIT = 7 * 24 * 60 * 60;
 
@@ -32,12 +35,19 @@ export type Rests = { [NOT_NOW]: readonly number[]; [BROKE_OFF]: readonly number
 const RESTS: Rests = { [NOT_NOW]: [1_000, 3_000, 8_000, 20_000], [BROKE_OFF]: [1_000, 3_000] };
 
 // A program that failed. `wait` is how many seconds its service asked to be left alone, and `later`
-// the same, there only when the failure passes by itself: the work is then kept for a later run.
-class Failure extends Error implements Partial<Passing> {
+// the same, there only when the work is to wait: for the service, or for the person when it is `yours`.
+// `refused` names what of the request the service would not take, when the program could tell.
+class Failure extends Error implements Partial<Passing>, Partial<Refused> {
   readonly later?: number;
-  constructor(message: string, readonly code: number | null, readonly wait: number) {
+  readonly yours?: true;
+  constructor(
+    message: string, readonly code: number | null, readonly wait: number, readonly refused?: "pictures",
+  ) {
     super(message);
     if (code === NOT_NOW) this.later = wait;
+    if (code !== YOURS) return;
+    this.later = 0;
+    this.yours = true;
   }
 }
 
@@ -71,6 +81,9 @@ export async function answer(
   }
 }
 
+// What a line of the program can hold.
+type Said = "text" | "thinking" | "wait" | "refused" | "reply";
+
 // Run the program for one reply. Each piece of text it prints is passed on as it comes, for whoever
 // watches; its last line is the reply.
 function once(
@@ -86,17 +99,20 @@ function once(
     let reply: ModelReply | null = null;
     let last = "";
     let wait = 0;
+    let refused: "pictures" | undefined;
     createInterface({ input: child.stderr }).on("line", (line) => {
       last = line.trim() === "" ? last : line.trim();
     });
     createInterface({ input: child.stdout }).on("line", (line) => {
-      const said = parsed(line) as Partial<Record<"text" | "thinking" | "wait" | "reply", unknown>> | null;
+      const said = parsed(line) as Partial<Record<Said, unknown>> | null;
       if (typeof said?.text === "string") {
         request.onText?.(said.text);
       } else if (typeof said?.thinking === "string") {
         request.onThinking?.(said.thinking);
       } else if (typeof said?.wait === "number") {
         wait = Math.min(Math.max(said.wait, 0), LONGEST_WAIT) || 0;
+      } else if (said?.refused === "pictures") {
+        refused = said.refused;
       } else if (isReply(said?.reply)) {
         reply = said.reply;
       }
@@ -109,8 +125,10 @@ function once(
       } else if (code === 0 && reply !== null) {
         done(reply);
       } else {
-        const silent = code === 0 ? "its program gave no reply Iris can read" : `exit code ${code}`;
-        failed(new Failure(`${extension.name}: ${error?.message ?? (last || silent)}`, code, wait));
+        const silent = code === 0 ? "the model's program gave no reply Iris can read"
+          : `the model's program ended with exit code ${code} and said nothing`;
+        const why = `${extension.name}: ${error?.message ?? (last || silent)}`;
+        failed(new Failure(why, code, wait, refused));
       }
     };
     child.on("error", (error) => settle(null, error));

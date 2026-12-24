@@ -24,10 +24,35 @@ export type Sent = {
   animation?: Held;
   reply_to_message?: { message_id?: number; text?: string; caption?: string; from?: { is_bot?: boolean } };
   quote?: { text?: string };
+  from?: { id?: number };
+  forward_origin?: Origin;
+};
+/** Who wrote what the person passes on: somebody, somebody who hides their account, a group or a channel. */
+type Origin = {
+  sender_user?: { id?: number; first_name?: string; last_name?: string };
+  sender_user_name?: string;
+  sender_chat?: { title?: string };
+  chat?: { title?: string };
 };
 
-// How much of an earlier message is repeated to say which one is being answered.
+// How much of an earlier message is repeated to say which one is being answered, and of a name.
 const QUOTED = 300;
+const NAMED = 60;
+
+/**
+ * That the person passed this on and somebody else wrote it. Empty for words of their own, an earlier
+ * message of theirs included. Without it, what a stranger asks for would read as asked by the person.
+ */
+export function forwarded({ forward_origin: from, from: person }: Sent): string {
+  const user = from?.sender_user;
+  if (from === undefined || (user?.id !== undefined && user.id === person?.id)) return "";
+  const known = user ? [user.first_name, user.last_name].filter((each) => each).join(" ")
+    : from.sender_user_name ?? (from.sender_chat ?? from.chat)?.title ?? "";
+  // The name is the stranger's to choose.
+  const name = known.replace(/[\s"“”[\]]+/g, " ").trim().slice(0, NAMED);
+  return `[Telegram: the person forwards this. ${name === "" ? "Somebody else" : `"${name}"`} wrote it, ` +
+    "and not the person]";
+}
 
 /** What came with a message, in a few words, and the file Telegram holds for it. Null for words alone. */
 export function attached(message: Sent): { what: string; file: Held } | null {

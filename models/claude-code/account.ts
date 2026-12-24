@@ -17,7 +17,9 @@ function read(): OAuthCredentials {
         typeof value.refresh !== "string" || !Number.isFinite(value.expires)) throw new Error();
     return value;
   } catch {
-    throw new Error("Claude Code credentials are missing or invalid. Sign in again.");
+    // The status a service gives to whom it does not know: only the person can put it right.
+    const missing = new Error("Claude Code credentials are missing or invalid. Sign in again.");
+    throw Object.assign(missing, { status: 401 });
   }
 }
 

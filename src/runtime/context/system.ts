@@ -6,14 +6,19 @@
  */
 import type { Agent, Profile, ToolSpec } from "../types.ts";
 
+// The person is shown the exact call, and what the agent writes with it: of the work around it they
+// may have seen nothing.
+const WHAT_FOR = "Call the tool with the exact action so the person can review it, and in the same reply " +
+  "write one plain line on what it is for: they read it beside the call, and may have seen nothing else " +
+  "of your work.";
 // What each profile lets an agent do, in the words the agent is told. It knows its limits, so it
 // can say what it would have done instead of trying and failing.
 const MAY: Record<Profile, string> = {
   ask:
     "You may use any offered workspace readers directly. File changes and shell commands require approval. " +
-    "Call the tool with the exact action so the person can review it.",
+    WHAT_FOR,
   build:
-    "You may use any offered workspace file tools directly. Shell commands require approval.",
+    "You may use any offered workspace file tools directly. Shell commands require approval. " + WHAT_FOR,
   "full-access":
     "You can read and change files and run shell commands with the permissions of the Iris process. " +
     "Paths may be outside your workspace. Honor any preview the person requires.",

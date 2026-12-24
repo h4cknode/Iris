@@ -125,6 +125,10 @@ export const MIGRATIONS: readonly string[] = [
   "ALTER TABLE agents ADD COLUMN isolated INTEGER NOT NULL DEFAULT 0 CHECK(isolated IN (0,1));",
   // What a model thinks before it answers can be watched as it comes, like what it writes.
   "ALTER TABLE runs ADD COLUMN thinking TEXT NOT NULL DEFAULT '';",
+  // What Iris itself told the person is asked for at the end of every run, and is a handful of events.
+  "CREATE INDEX events_notices ON events(seq) WHERE kind = 'out' AND type = 'notice';",
+  // A timer that tells the person its words and wakes nobody, and the channel it was given for them.
+  "ALTER TABLE timers ADD COLUMN says TEXT;",
 ];
 
 /** A row of `agents`, as SQLite returns it. `profile` is narrowed because a CHECK guards it. */
@@ -167,6 +171,7 @@ export type TimerRow = {
   created_at: string;
   paused_at: string | null;
   title: string | null;
+  says: string | null;
 };
 
 /** Map a `timers` row to a Timer, parsing its recurrence. */
@@ -175,6 +180,7 @@ export function toTimer(row: TimerRow): Timer {
     ...(row.monitor === null ? {} : { monitor: JSON.parse(row.monitor) }),
     ...(row.paused_at === null ? {} : { pausedAt: row.paused_at }),
     ...(row.title === null ? {} : { title: row.title }),
+    ...(row.says === null ? {} : { says: JSON.parse(row.says) }),
     id: row.id,
     agentId: row.agent_id,
     text: row.text,
@@ -271,6 +277,7 @@ export function toRun(row: RunRow): Run {
     typing: row.typing,
     thinking: row.thinking,
     againAsked: row.again_asked !== 0,
+    mended: row.again_asked === 2,
   };
 }
 

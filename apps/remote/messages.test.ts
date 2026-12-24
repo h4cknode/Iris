@@ -53,3 +53,29 @@ test("a model that does not answer is said once, with when it is tried again", (
   const shown = messagesOf(events, { ...around, busy: new Set() });
   expect(shown.map((message) => message.ended)).toEqual([{ how: "failed", why: "down", again }, undefined]);
 });
+
+test("words that may have been for something else are neither a yes nor a no to a request", () => {
+  const calls = [{ id: "c1", name: "shell", input: { command: "ls" } }];
+  const answerAfter = (read: object): string | undefined => {
+    const asked = event({ kind: "out", type: "question", runId: "r6", payload: { text: "Can I?", calls } });
+    const given = { request: asked.id, reply: "m1", ...read };
+    const step = event({ kind: "step", type: "assent", runId: "r7", payload: given });
+    const [shown] = messagesOf([asked, step], { ...around, busy: new Set() });
+    const part = shown!.parts.find(({ kind }) => kind === "request");
+    return part?.kind === "request" ? part.answer : "none";
+  };
+  expect(answerAfter({ yes: true })).toBe("yes");
+  expect(answerAfter({ yes: false })).toBe("no");
+  expect(answerAfter({ yes: false, unsure: true })).toBeUndefined();
+});
+
+test("why a run failed is said without what tells a person nothing", () => {
+  const why = (error: string): string | undefined => {
+    const failed = event({ kind: "step", type: "failed", runId: "r5", payload: { error } });
+    return messagesOf([failed], { ...around, busy: new Set() })[0]!.ended?.why;
+  };
+  expect(why("some-model: 400: The request is too long.")).toBe("The request is too long.");
+  expect(why("some-model: The service is down (503).")).toBe("The service is down (503).");
+  expect(why("404: There is no such model.")).toBe("There is no such model.");
+  expect(why("The folder is not there: 404: yes.")).toBe("The folder is not there: 404: yes.");
+});

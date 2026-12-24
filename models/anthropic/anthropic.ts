@@ -18,6 +18,7 @@
 import Anthropic from "@anthropic-ai/sdk";
 import { readFileSync } from "node:fs";
 import type { ModelReply, ModelStop, Seen, ToolSpec, Turn } from "../../src/runtime/types.ts";
+import { NOTES_BETA, noteIn, noting, saidIn, saying, UNNOTED } from "./notes.ts";
 
 const PROVIDER = "anthropic";
 // Streaming has no request timeout to stay under, so the model gets room to finish.
@@ -33,13 +34,15 @@ const FALLBACK_BETA = "server-side-fallback-2026-07-01";
 const BOUND = /The block is bound to a different conversation/;
 // Sent so, it leaves that reasoning out and answers.
 const LOOSE_BETA = "thinking-binding-controls-2026-08-01";
-const LOOSE = { type: "adaptive", block_binding: { prefix_mismatch_behavior: "drop_block" } } as const;
+const LOOSE = { block_binding: { prefix_mismatch_behavior: "drop_block" } } as const;
 // What a model or a service says that does not know of it. Then it does not ask for it either.
 const UNKNOWN = /adaptive thinking is not supported|Extra inputs are not permitted/;
 // How the program ends when its service gave nothing of a reply and may in a while, or broke it off
-// after it had begun. Iris asks again after either: the program never waits by itself.
+// after it had begun. Iris asks again after either: the program never waits by itself. With the last
+// the person has something to put right first.
 const NOT_NOW = 75;
 const BROKE_OFF = 74;
+const YOURS = 77;
 
 /** What `run model` is given. `settings` are the home's own, and each may be missing. */
 type Asked = {
@@ -60,6 +63,11 @@ type Native = { provider: string; data: unknown; loose?: boolean };
 
 // How far the request had come: the service had answered, and its reply had begun.
 let came: "nothing" | "answer" | "reply" = "nothing";
+// True when the request shows pictures.
+let pictured = false;
+// What the SDK, and the service, say of a key that is not there, and the service of an empty account.
+const KEYLESS = /api[_ -]?key|authToken|authentication/i;
+const SPENT = /credit balance is too low/i;
 
 function say(line: unknown): void {
   process.stdout.write(`${JSON.stringify(line)}\n`);
@@ -69,19 +77,24 @@ async function model(): Promise<void> {
   const asked = JSON.parse(await Bun.stdin.text()) as Asked;
   if (!asked.model || typeof asked.system !== "string" || !Array.isArray(asked.turns) ||
       !Array.isArray(asked.tools)) throw new Error("Invalid model request.");
+  pictured = asked.turns.some((turn) =>
+    turn.role === "tool" && turn.results.some(({ pictures }) => pictures?.length));
   const given = asked.settings?.effort;
   const effort = EFFORTS.find((each) => each === given) ?? EFFORT;
   const most = asked.settings?.maxTokens;
   const client = new Anthropic({ maxRetries: 0 });
   const last = asked.turns.findLast((turn) => turn.role === "assistant")?.native as Native | undefined;
   let loose = last?.provider === PROVIDER && last.loose === true;
-  for (let first = true; ; first = false) {
+  let notes = noting(asked.model);
+  for (let turned = false; ;) {
     const keptUntil = new Date(Date.now() + KEPT_MS).toISOString();
     const stream = client.beta.messages.stream({
       model: asked.model,
       max_tokens: typeof most === "number" && most > 0 ? most : MAX_TOKENS,
-      betas: [FALLBACK_BETA, ...(loose ? [LOOSE_BETA] : [])],
-      ...(loose && { thinking: LOOSE }),
+      betas: [FALLBACK_BETA, ...(loose ? [LOOSE_BETA] : []), ...(notes ? [NOTES_BETA] : [])],
+      ...((loose || notes) && {
+        thinking: { type: "adaptive", ...(loose && LOOSE), ...(notes && { display: "updates" }) },
+      }),
       // A request the model declines is answered by another model, chosen by the server.
       fallbacks: "default",
       output_config: { effort },
@@ -93,21 +106,33 @@ async function model(): Promise<void> {
     });
     stream.once("connect", () => came = "answer");
     stream.once("streamEvent", () => came = "reply");
-    stream.on("text", (text) => say({ text }));
+    const next = saying();
+    stream.on("text", (text) => say({ text: next(text) }));
+    stream.on("contentBlock", (block) => {
+      const note = notes ? noteIn(block) : "";
+      if (note !== "") say({ text: next(note, true) });
+    });
     try {
-      say({ reply: { ...replyOf(await stream.finalMessage(), loose), keptUntil } });
+      say({ reply: { ...replyOf(await stream.finalMessage(), loose, notes), keptUntil } });
       return;
     } catch (error) {
-      if (!first || !(loose ? UNKNOWN : BOUND).test(String(error))) {
+      const why = String(error);
+      if (notes && (UNNOTED.test(why) || UNKNOWN.test(why))) {
+        notes = false;
+      } else if (!turned && (loose ? UNKNOWN : BOUND).test(why)) {
+        turned = true;
+        loose = !loose;
+      } else {
         throw error;
       }
-      loose = !loose;
     }
   }
 }
 
 // The exit code of a failure: whether asking again may help, and what it would cost.
 function codeOf(error: unknown): number {
+  const words = error instanceof Error ? error.message : "";
+  if (came === "nothing" && !(error instanceof Anthropic.APIError) && KEYLESS.test(words)) return YOURS;
   if (!(error instanceof Anthropic.AnthropicError)) return 1;
   // A tool input that is not JSON at all ends here too: only a reply asked for anew can mend it.
   if (came === "reply") return BROKE_OFF;
@@ -118,6 +143,7 @@ function codeOf(error: unknown): number {
     const passes = !type || /overloaded|api_error|timeout|rate_limit/.test(type);
     return came === "answer" && passes ? NOT_NOW : 1;
   }
+  if (status === 401 || status === 402 || status === 403 || SPENT.test(words)) return YOURS;
   if (status === 429) return NOT_NOW;
   if (headers?.get("x-should-retry") === "false") return 1;
   return status === 408 || status === 409 || status >= 500 ? NOT_NOW : 1;
@@ -183,14 +209,14 @@ function assistantContent(turn: Extract<Turn, { role: "assistant" }>): BlockPara
   return blocks;
 }
 
-function replyOf(message: Message, loose: boolean): ModelReply {
+function replyOf(message: Message, loose: boolean, notes: boolean): ModelReply {
   const content = echoable(message.content);
   const calls = content.flatMap((block) =>
     block.type === "tool_use" ? [{ id: block.id, name: block.name, input: block.input }] : [],
   );
   const native: Native = { provider: PROVIDER, data: content, ...(loose && { loose }) };
   const reply: ModelReply = {
-    text: content.flatMap((block) => (block.type === "text" ? [block.text] : [])).join(""),
+    text: saidIn(content, notes),
     calls,
     stop: stopOf(message.stop_reason, calls.length),
     native,
@@ -240,8 +266,14 @@ try {
   const api = error instanceof Anthropic.APIError ? error : null;
   const plain = error instanceof Error ? error.message : String(error);
   const said = api?.apiMessage ? `${api.status ?? api.type}: ${api.apiMessage}` : plain;
-  const key = "Give it your key first: iris set anthropic ANTHROPIC_API_KEY";
-  console.error(/api[_ -]?key|authToken|authentication/i.test(said) ? `${said} ${key}` : said);
+  // Of a key, in words for whoever has to give one: they reach the person as they are.
+  const wrong = api === null ? "Claude has no key to work with. Give it yours"
+    : "Claude refuses its key. Give it a good one";
+  console.error(KEYLESS.test(said) ? `${wrong}: iris set anthropic ANTHROPIC_API_KEY` : said);
   const wait = Number(api?.headers?.get("retry-after")) || 0;
-  process.stdout.write(wait > 0 ? `${JSON.stringify({ wait })}\n` : "", () => process.exit(codeOf(error)));
+  if (wait > 0) say({ wait });
+  // What the service would not take is a picture: Iris then asks again without them.
+  const large = api?.status === 413 || (api?.status === 400 && /image/i.test(api.message));
+  if (pictured && large) say({ refused: "pictures" });
+  process.stdout.write("", () => process.exit(codeOf(error)));
 }

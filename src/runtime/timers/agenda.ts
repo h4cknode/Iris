@@ -3,10 +3,10 @@
  * each timer's schedule, and how the past ones went is read from the log. It changes nothing.
  */
 import type {
-  Agent, Event, Log, Message, Recurrence, Skipped, Timer, TimerTurn,
+  Agent, Event, Log, Message, Recurrence, Skipped, Timer, TimerSaid, TimerTurn,
 } from "../types.ts";
 import { rhythmIn, rhythmOf, titleOf } from "./title.ts";
-import { nextOf } from "./when.ts";
+import { againWords, nextOf } from "./when.ts";
 
 // More turns of a timer than this that went alike on one day are said once: one that fires every ten
 // minutes would hide all the others.
@@ -15,7 +15,6 @@ const SKIPPED = "timer_skipped";
 
 /** What every turn says of its timer. */
 type About = Pick<TimerTurn, "agentId" | "timer" | "text" | "title" | "rhythm">;
-type Told = { timer: string; text: string; title?: string; due: string; again?: string };
 /** The timers there are, by their id. */
 type Known = ReadonlyMap<string, Timer>;
 
@@ -42,6 +41,9 @@ export function agendaOf(log: Log, days: readonly Date[], now: Date): TimerTurn[
     // A turn is recorded when it is due or later, so what was recorded before the first day is not of it.
     const asked = { agentId: agent.id, since: first.toISOString() };
     for (const event of log.events({ ...asked, kind: "in", type: "timer" })) add(turnOf(log, known, event));
+    for (const event of log.events({ ...asked, kind: "out", type: "message" })) {
+      told(known, event).forEach(add);
+    }
     for (const event of log.events({ ...asked, kind: "step", type: SKIPPED })) {
       const gap = event.payload as Skipped;
       const turn = skippedTurn(known, agent.id, gap);
@@ -68,6 +70,10 @@ export function historyOf(log: Log, agent: Agent, id: string, most: number, now:
     const last = ran && log.events({ ...ran, kind: "out", last: 1 })[0];
     return { ...turnOf(log, known, event), said: (last?.payload as Message | undefined)?.text };
   });
+  for (const event of log.events({ ...asked, kind: "out", type: "message" })) {
+    const mine = told(known, event).filter(({ timer }) => timer === id);
+    turns.push(...mine.map((turn) => ({ ...turn, said: turn.text })));
+  }
   const gaps = log.events({ ...asked, kind: "step", type: SKIPPED }).filter(of)
     .map((event) => event.payload as Skipped);
   for (const held of known.values()) gaps.push(...heldNow(held, now));
@@ -78,6 +84,13 @@ export function historyOf(log: Log, agent: Agent, id: string, most: number, now:
     turns.push({ ...skippedTurn(known, agent.id, gap), at: all[0]!, to, times: all.length });
   }
   return turns.sort((one, other) => other.at.localeCompare(one.at)).slice(0, most);
+}
+
+/** How a timer that comes round again is called, and when it does. A monitor keeps what was agreed. */
+export function roundOf(log: Log, agent: Agent, id: string): { title: string; again: string } | null {
+  const timer = log.timer(id);
+  if (timer?.agentId !== agent.id || !timer.again || timer.monitor) return null;
+  return { title: titleOf(timer), again: againWords(timer.again) };
 }
 
 // The turns of a timer still to come, and those it lets pass while its person holds it.
@@ -138,14 +151,23 @@ function skippedTurn(known: Known, agentId: string, gap: Skipped): Omit<TimerTur
   return { ...about, times: 1, state: "skipped", skipped: why };
 }
 
+// One turn that came, from what was recorded of it.
+function went(known: Known, agentId: string, turn: TimerSaid): Omit<TimerTurn, "state"> {
+  const { timer, text, due, again } = turn;
+  const about = called(known, { agentId, timer, text, title: titleOf(turn), rhythm: rhythmIn(again) });
+  return { ...about, at: due, times: 1 };
+}
+
+// The turns of the timers that told the person their words in this message, and woke nobody.
+function told(known: Known, { agentId, payload }: Event): TimerTurn[] {
+  const { timers = [] } = (payload ?? {}) as Message;
+  return timers.map((turn) => ({ ...went(known, agentId, turn), state: "done" }));
+}
+
 // How a turn that woke its agent went, from its event and the run that took it up.
 function turnOf(log: Log, known: Known, event: Event): TimerTurn {
-  const told = event.payload as Told;
-  const { timer, text, due, again } = told;
   const run = event.runId === null ? null : log.run(event.runId);
-  const rhythm = rhythmIn(again);
-  const about = called(known, { agentId: event.agentId, timer, text, title: titleOf(told), rhythm });
-  const turn = { ...about, at: due, times: 1 };
+  const turn = went(known, event.agentId, event.payload as TimerSaid);
   const error = run?.error ?? undefined;
   if (event.state === "failed") return { ...turn, state: "failed", error };
   if (event.state === "pending") return { ...turn, state: "waiting", error };
